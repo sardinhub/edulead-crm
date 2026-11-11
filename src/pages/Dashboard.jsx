@@ -50,7 +50,7 @@ const StatCard = ({ title, value, icon: Icon, trend, trendLabel, colorClass }) =
   </div>
 );
 
-const TargetWidget = ({ current, target, userName, monthlyCount, monthlyTarget, monthName }) => {
+const TargetWidget = ({ current, target, userName, monthlyCount, monthlyTarget, monthName, onShowDetail }) => {
   // ── Tracker keseluruhan (all-time, target 15) ──
   const percentage = Math.min(Math.round((current / target) * 100), 100);
   const remaining = Math.max(target - current, 0);

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { FileSearch, Search, Download, Filter, User, Printer, FileText } from 'lucide-react';
 import { useStore } from '../store/useStore';
@@ -11,10 +11,15 @@ function cn(...inputs) {
 }
 
 export default function MonevRecap() {
-  const { students, marketingStaff, user } = useStore();
+  const { students, fetchStudents, marketingStaff, fetchMarketingStaff, user } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStaff, setFilterStaff] = useState('all');
   const [receiptStudent, setReceiptStudent] = useState(null);
+
+  useEffect(() => {
+    fetchStudents();
+    fetchMarketingStaff();
+  }, []);
 
   // Authorize: Only Manager or specific privileged staff (Ayu)
   const isAuthorized = user?.role === 'Manager' || user?.email === 'ayu@gmail.com';
