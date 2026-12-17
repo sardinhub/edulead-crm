@@ -5,6 +5,22 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
 const STORAGE_PREFIX = 'edulead_local_db_v1_';
+const DEFAULT_ACADEMIC_YEAR = '2025/2026';
+const YEAR_SCOPED_TABLES = new Set([
+  'students',
+  'leads_recap',
+  'unregistered_students',
+  'activity_reports',
+  'referral_monitoring',
+  'team_notes',
+]);
+
+function normalizeRows(tableName, rows) {
+  if (!YEAR_SCOPED_TABLES.has(tableName)) return rows;
+  return rows.map((row) =>
+    row.academic_year ? row : { ...row, academic_year: DEFAULT_ACADEMIC_YEAR }
+  );
+}
 
 function isBrowser() {
   return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
@@ -16,9 +32,10 @@ function loadTable(tableName) {
   if (memoryStore[tableName]) {
     return memoryStore[tableName];
   }
-  const seedRows = Array.isArray(backupSeed[tableName])
+  const rawSeed = Array.isArray(backupSeed[tableName])
     ? JSON.parse(JSON.stringify(backupSeed[tableName]))
     : [];
+  const seedRows = normalizeRows(tableName, rawSeed);
 
   if (isBrowser()) {
     try {
@@ -26,7 +43,7 @@ function loadTable(tableName) {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && (parsed.length > 0 || seedRows.length === 0)) {
-          memoryStore[tableName] = parsed;
+          memoryStore[tableName] = normalizeRows(tableName, parsed);
           return memoryStore[tableName];
         }
       }
@@ -317,6 +334,9 @@ class LocalQueryBuilder {
                 login_date: item.login_date || nowIso.split('T')[0],
                 login_time: item.login_time || nowIso.split('T')[1].slice(0, 8),
               }
+            : {}),
+          ...(YEAR_SCOPED_TABLES.has(this.tableName)
+            ? { academic_year: item.academic_year || DEFAULT_ACADEMIC_YEAR }
             : {}),
           ...item,
         };

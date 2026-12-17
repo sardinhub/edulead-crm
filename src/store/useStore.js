@@ -4,11 +4,45 @@ import { supabase } from '../lib/supabase';
 import { kpiData as initialKpi } from './mockData';
 import { syncReportToSheets } from '../lib/googleSheets';
 
+export const ACADEMIC_YEARS = ['2025/2026', '2026/2027'];
+export const DEFAULT_ACADEMIC_YEAR = '2025/2026';
+
+function applyAcademicYearFilter(query, academicYear) {
+  const year = academicYear || DEFAULT_ACADEMIC_YEAR;
+  if (year === DEFAULT_ACADEMIC_YEAR) {
+    return query.or(`academic_year.eq.${year},academic_year.is.null`);
+  }
+  return query.eq('academic_year', year);
+}
+
 export const useStore = create(
   persist(
     (set, get) => ({
   isAuthenticated: false,
   user: null,
+  academicYear: DEFAULT_ACADEMIC_YEAR,
+
+  setAcademicYear: (year) => {
+    if (!year || year === get().academicYear) return;
+    set({
+      academicYear: year,
+      students: [],
+      leadsRecap: [],
+      unregisteredStudents: [],
+      activityReports: [],
+      referralLogs: [],
+      teamNotes: [],
+    });
+    const state = get();
+    if (state.user) {
+      state.fetchStudents();
+      state.fetchLeadsRecap();
+      state.fetchUnregisteredStudents();
+      state.fetchActivityReports();
+      state.fetchReferralLogs();
+      state.fetchTeamNotes();
+    }
+  },
 
   // ─── Auth (Supabase-backed) ───────────────────────────────────────────────────
   systemUsers: [],       // diisi oleh fetchSystemUsers
@@ -146,12 +180,14 @@ export const useStore = create(
 
   fetchStudents: async () => {
     set({ isLoading: true });
-    const { user } = get();
+    const { user, academicYear } = get();
     
     let query = supabase
       .from('students')
       .select('*')
       .order('created_at', { ascending: false });
+
+    query = applyAcademicYearFilter(query, academicYear);
 
     // Segregasi Data: Staff biasa hanya melihat miliknya (Kecuali Ayu dengan privilege khusus)
     const isPrivileged = user?.role === 'Manager' || user?.email === 'ayu@gmail.com';
@@ -171,11 +207,12 @@ export const useStore = create(
   },
 
   addStudent: async (formData) => {
-    const { user } = get();
+    const { user, academicYear } = get();
     // Otomatis menempelkan identitas Staff secara paksa (Mencegah salah input)
     const payload = {
       ...formData,
-      pic_staff: formData.pic_staff || user?.name
+      pic_staff: formData.pic_staff || user?.name,
+      academic_year: formData.academic_year || academicYear,
     };
 
     const { data, error } = await supabase
@@ -186,6 +223,10 @@ export const useStore = create(
     if (error) {
       console.error("Gagal menambah lead:", error);
       alert("Gagal menambahkan data. Cek console.");
+    } else if (data?.[0]) {
+      set((state) => ({
+        students: [data[0], ...state.students],
+      }));
     }
   },
 
@@ -256,15 +297,17 @@ export const useStore = create(
   },
 
   deleteAllStudents: async () => {
-    const { user } = get();
+    const { user, academicYear } = get();
     if (user?.role !== 'Manager') return { success: false, error: 'Unauthorized' };
 
     set({ isLoading: true });
-    // Menghapus semua baris dengan trick datetime (seperti pada activity_reports)
-    const { error } = await supabase
+    // Menghapus semua baris pada tahun ajaran aktif saja
+    let query = supabase
       .from('students')
       .delete()
-      .gte('created_at', '1970-01-01'); // Filter universal
+      .gte('created_at', '1970-01-01');
+    query = applyAcademicYearFilter(query, academicYear);
+    const { error } = await query;
       
     // Karena cascade off secara manual, kita juga sekalian bersihkan activity_logs-nya
     await supabase.from('activity_logs').delete().gte('date', '1970-01-01');
@@ -440,9 +483,10 @@ export const useStore = create(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'students' },
         (payload) => {
-           const { user, students: currentStudents } = get();
+           const { user, students: currentStudents, academicYear } = get();
            
            if (payload.eventType === 'INSERT') {
+              if ((payload.new.academic_year || DEFAULT_ACADEMIC_YEAR) !== academicYear) return;
               // Blokir event masuk dari websocket jika data bukan milik Staff bersangkutan
               if (user?.role !== 'Manager' && payload.new.pic_staff !== user?.name) return;
 
@@ -452,6 +496,7 @@ export const useStore = create(
               }
            } 
            else if (payload.eventType === 'UPDATE') {
+              if ((payload.new.academic_year || DEFAULT_ACADEMIC_YEAR) !== academicYear) return;
               set({
                  students: currentStudents.map(s => 
                    s.id === payload.new.id ? payload.new : s
@@ -493,15 +538,17 @@ export const useStore = create(
   },
 
   deleteAllReports: async () => {
-    const { user } = get();
+    const { user, academicYear } = get();
     if (user?.role !== 'Manager') return { success: false, error: 'Unauthorized' };
 
     set({ isMarketingLoading: true });
-    // Menghapus semua baris dengan filter tanggal yang pasti mencakup semua data
-    const { error } = await supabase
+    // Menghapus semua baris pada tahun ajaran aktif saja
+    let query = supabase
       .from('activity_reports')
       .delete()
       .gte('report_date', '1970-01-01');
+    query = applyAcademicYearFilter(query, academicYear);
+    const { error } = await query;
 
     if (!error) {
       set({ activityReports: [], isMarketingLoading: false });
@@ -515,11 +562,14 @@ export const useStore = create(
 
   fetchActivityReports: async () => {
     set({ isMarketingLoading: true });
-    const { data, error } = await supabase
+    const { academicYear } = get();
+    let query = supabase
       .from('activity_reports')
       .select('*, system_users(name)')
       .order('report_date', { ascending: false })
       .order('created_at', { ascending: false });
+    query = applyAcademicYearFilter(query, academicYear);
+    const { data, error } = await query;
     if (!error && data) {
       set({ activityReports: data, isMarketingLoading: false });
     } else {
@@ -542,6 +592,7 @@ export const useStore = create(
       follow_up_actions: formData.follow_up_actions || null,
       obstacles: formData.obstacles || null,
       next_day_plan: formData.next_day_plan || null,
+      academic_year: formData.academic_year || get().academicYear,
     };
     const { data, error } = await supabase
       .from('activity_reports')
@@ -583,10 +634,14 @@ export const useStore = create(
   },
   // ─── Referral Monitoring ───────────────────────────────────────────
   fetchReferralLogs: async () => {
-    const { data, error } = await supabase
+    const { academicYear } = get();
+    let query = supabase
       .from('referral_monitoring')
       .select('*')
       .order('activity_date', { ascending: false });
+    query = applyAcademicYearFilter(query, academicYear);
+
+    const { data, error } = await query;
 
     if (!error && data) {
       set({ referralLogs: data });
@@ -594,9 +649,13 @@ export const useStore = create(
   },
 
   addReferralLog: async (payload) => {
+    const enrichedPayload = {
+      ...payload,
+      academic_year: payload.academic_year || get().academicYear,
+    };
     const { data, error } = await supabase
       .from('referral_monitoring')
-      .insert([payload])
+      .insert([enrichedPayload])
       .select()
       .single();
 
@@ -637,10 +696,14 @@ export const useStore = create(
 
   fetchTeamNotes: async () => {
     set({ isNotesLoading: true });
-    const { data, error } = await supabase
+    const { academicYear } = get();
+    let query = supabase
       .from('team_notes')
       .select('*')
       .order('created_at', { ascending: false });
+    query = applyAcademicYearFilter(query, academicYear);
+
+    const { data, error } = await query;
 
     if (!error && data) {
       set({ teamNotes: data, isNotesLoading: false });
@@ -652,11 +715,12 @@ export const useStore = create(
 
   addTeamNote: async (payload) => {
     set({ isNotesLoading: true });
-    const { user } = get();
+    const { user, academicYear } = get();
     const newNote = {
       ...payload,
       author_id: user?.id || null,
-      author_name: user?.name || 'System'
+      author_name: user?.name || 'System',
+      academic_year: payload.academic_year || academicYear,
     };
 
     const { data, error } = await supabase
@@ -724,13 +788,15 @@ export const useStore = create(
   leadsRecap: [],
   
   fetchLeadsRecap: async () => {
-    const { user } = get();
+    const { user, academicYear } = get();
     if (!user) return;
 
     let query = supabase
       .from('leads_recap')
       .select('*')
       .order('created_at', { ascending: false });
+
+    query = applyAcademicYearFilter(query, academicYear);
 
     // Jika staff, hanya lihat miliknya sendiri (Kecuali Ayu dengan privilege khusus)
     const isPrivileged = user?.role === 'Manager' || user?.email === 'ayu@gmail.com';
@@ -749,9 +815,14 @@ export const useStore = create(
 
   importLeadsRecap: async (leadsArray) => {
     // leadsArray: [{ student_name, school, phone, program, note, staff_id, staff_name }]
+    const academicYear = get().academicYear;
+    const enriched = leadsArray.map(l => ({
+      ...l,
+      academic_year: l.academic_year || academicYear,
+    }));
     const { error } = await supabase
       .from('leads_recap')
-      .insert(leadsArray);
+      .insert(enriched);
 
     if (error) {
       console.error('Gagal import leads:', error);
@@ -778,18 +849,21 @@ export const useStore = create(
   },
 
   revertLeadsToUnregistered: async (staffName) => {
-    const { user } = get();
+    const { user, academicYear } = get();
     if (user?.role !== 'Manager') return { success: false, error: 'Unauthorized' };
 
-    // 1. Ambil semua leads milik staff tsb yang program-nya N/A atau kosong
-    const { data: leads, error: fetchErr } = await supabase
+    // 1. Ambil semua leads milik staff tsb yang program-nya N/A atau kosong pada tahun ajaran aktif
+    const { data: rawLeads, error: fetchErr } = await supabase
       .from('leads_recap')
       .select('*')
       .eq('staff_name', staffName)
       .or('program.eq.N/A,program.is.null,program.eq.');
 
     if (fetchErr) return { success: false, error: fetchErr.message };
-    if (!leads || leads.length === 0) return { success: false, error: 'Tidak ada data dengan Program N/A untuk staff ini.' };
+    const leads = (rawLeads || []).filter(
+      l => (l.academic_year || DEFAULT_ACADEMIC_YEAR) === academicYear
+    );
+    if (leads.length === 0) return { success: false, error: 'Tidak ada data dengan Program N/A untuk staff ini.' };
 
     // 2. Insert ke unregistered_students (chunked)
     const rows = leads.map(l => ({
@@ -800,6 +874,7 @@ export const useStore = create(
       referral:     l.referral || '',
       staff_id:     l.staff_id,
       staff_name:   l.staff_name,
+      academic_year: l.academic_year || academicYear,
     }));
 
     const CHUNK = 500;
@@ -828,10 +903,11 @@ export const useStore = create(
   },
 
   deleteAllLeadsRecap: async (staffName = null) => {
-    const { user } = get();
+    const { user, academicYear } = get();
     if (user?.role !== 'Manager') return { success: false, error: 'Unauthorized' };
 
     let query = supabase.from('leads_recap').delete().gte('created_at', '1970-01-01');
+    query = applyAcademicYearFilter(query, academicYear);
 
     if (staffName && staffName !== 'all') {
       query = query.eq('staff_name', staffName);
@@ -871,7 +947,7 @@ export const useStore = create(
   unregisteredStudents: [],
 
   fetchUnregisteredStudents: async () => {
-    const { user } = get();
+    const { user, academicYear } = get();
     if (!user) return;
 
     const isPrivileged = user?.role === 'Manager' || user?.email === 'ayu@gmail.com';
@@ -886,6 +962,8 @@ export const useStore = create(
         .select('*')
         .order('created_at', { ascending: false })
         .range(from, from + PAGE_SIZE - 1);
+
+      query = applyAcademicYearFilter(query, academicYear);
 
       if (!isPrivileged) {
         query = query.eq('staff_name', user.name);
@@ -912,9 +990,14 @@ export const useStore = create(
 
 
   importUnregisteredStudents: async (studentsArray) => {
+    const academicYear = get().academicYear;
+    const enriched = studentsArray.map(s => ({
+      ...s,
+      academic_year: s.academic_year || academicYear,
+    }));
     const CHUNK_SIZE = 500;
-    for (let i = 0; i < studentsArray.length; i += CHUNK_SIZE) {
-      const chunk = studentsArray.slice(i, i + CHUNK_SIZE);
+    for (let i = 0; i < enriched.length; i += CHUNK_SIZE) {
+      const chunk = enriched.slice(i, i + CHUNK_SIZE);
       const { error } = await supabase
         .from('unregistered_students')
         .insert(chunk);
@@ -980,11 +1063,12 @@ export const useStore = create(
   },
 
   deleteAllUnregisteredStudents: async (staffName = null) => {
-    const { user } = get();
+    const { user, academicYear } = get();
     const isManager = user?.role === 'Manager';
 
-    // Staff biasa hanya bisa hapus data miliknya sendiri
+    // Staff biasa hanya bisa hapus data miliknya sendiri pada tahun ajaran aktif
     let query = supabase.from('unregistered_students').delete().gte('created_at', '1970-01-01');
+    query = applyAcademicYearFilter(query, academicYear);
 
     if (!isManager) {
       // Paksa filter ke nama staff yang login
@@ -1023,6 +1107,7 @@ export const useStore = create(
       referral: student.referral || '',
       staff_id: student.staff_id,
       staff_name: student.staff_name,
+      academic_year: student.academic_year || get().academicYear,
     };
 
     const { error } = await supabase.from('leads_recap').insert([leadData]);
@@ -1038,6 +1123,7 @@ export const useStore = create(
   },
 
   convertAllUnregisteredToLeads: async (studentsArray) => {
+    const academicYear = get().academicYear;
     const leads = studentsArray.map(s => ({
       student_name: s.student_name,
       school: s.school,
@@ -1047,6 +1133,7 @@ export const useStore = create(
       referral: s.referral || '',
       staff_id: s.staff_id,
       staff_name: s.staff_name,
+      academic_year: s.academic_year || academicYear,
     }));
 
     const { error } = await supabase.from('leads_recap').insert(leads);
@@ -1081,7 +1168,8 @@ export const useStore = create(
       program_interest: lead.program || 'Reguler',
       priority_level: 'Medium',
       priority_score: 50,
-      status_current: 'Pendaftaran'
+      status_current: 'Pendaftaran',
+      academic_year: lead.academic_year || get().academicYear,
     };
 
     const { data, error } = await supabase
@@ -1284,6 +1372,7 @@ export const useStore = create(
   name: 'edulead-auth-storage',
   partialize: (state) => ({ 
     isAuthenticated: state.isAuthenticated, 
-    user: state.user 
+    user: state.user,
+    academicYear: state.academicYear,
   }),
 }));

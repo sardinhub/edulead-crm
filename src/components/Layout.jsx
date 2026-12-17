@@ -1,8 +1,8 @@
 import React, { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutDashboard, Users, CalendarDays, Settings, Bell, Search, Menu, Shield, ClipboardList, BarChart2, X, UserPlus, Book, FileSearch, History, MessageCircle, Award, MapPin, Gift, Activity, FileText } from 'lucide-react';
-import { useStore } from '../store/useStore';
+import { LayoutDashboard, Users, CalendarDays, Settings, Bell, Search, Menu, Shield, ClipboardList, BarChart2, X, UserPlus, Book, FileSearch, History, MessageCircle, Award, MapPin, Gift, Activity, FileText, GraduationCap } from 'lucide-react';
+import { useStore, ACADEMIC_YEARS } from '../store/useStore';
 import { supabase } from '../lib/supabase';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -124,7 +124,7 @@ function UserSection({ user, logout }) {
 
 export default function Layout({ children }) {
   const location = useLocation();
-  const { user, logout, fetchStudents, initRealtime, unreadCounts } = useStore();
+  const { user, logout, fetchStudents, initRealtime, unreadCounts, academicYear, setAcademicYear } = useStore();
   const [isSidebarOpen, setIsSidebarOpen] = React.useState(false);
 
   useEffect(() => {
@@ -220,6 +220,38 @@ export default function Layout({ children }) {
           </div>
 
           <div className="flex items-center gap-3">
+            {/* Academic Year Switcher */}
+            <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <span className="hidden lg:flex items-center gap-1.5 pl-2.5 pr-1 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                <GraduationCap className="w-3.5 h-3.5 text-indigo-600" />
+                Tahun Ajaran
+              </span>
+              <div className="flex items-center gap-1">
+                {ACADEMIC_YEARS.map((year) => {
+                  const isActive = academicYear === year;
+                  const isNewYear = year === '2026/2027';
+                  return (
+                    <button
+                      key={year}
+                      type="button"
+                      onClick={() => setAcademicYear(year)}
+                      className={cn(
+                        'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
+                        isActive
+                          ? isNewYear
+                            ? 'bg-emerald-600 text-white shadow-sm'
+                            : 'bg-indigo-600 text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                      )}
+                      title={`Tampilkan data Tahun Ajaran ${year}`}
+                    >
+                      {year}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <button className="p-2 relative text-slate-400 hover:bg-slate-50 rounded-lg transition-colors">
               <Bell className="w-5 h-5" />
               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white"></span>

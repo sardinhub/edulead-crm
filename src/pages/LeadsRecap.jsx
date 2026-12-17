@@ -573,7 +573,7 @@ export default function LeadsRecap() {
     const term = searchTerm.toLowerCase();
     const currentStatus = l.status || 'Belum Dihubungi';
     const matchesSearch = 
-      l.student_name.toLowerCase().includes(term) ||
+      l.student_name?.toLowerCase().includes(term) ||
       l.school?.toLowerCase().includes(term) ||
       currentStatus.toLowerCase().includes(term);
     
