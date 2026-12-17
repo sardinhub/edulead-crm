@@ -7,6 +7,32 @@ import { syncReportToSheets } from '../lib/googleSheets';
 export const ACADEMIC_YEARS = ['2025/2026', '2026/2027'];
 export const DEFAULT_ACADEMIC_YEAR = '2025/2026';
 
+export const DEFAULT_STAFF_TARGETS = {
+  'Fitri Alfani': 5,
+  'Shera': 10,
+  'Bella Sintia': 5,
+  'Salma': 6,
+  'Irfandi Nyondri': 4,
+  'Kasmira': 5,
+};
+
+export function getStaffTargetsMap(staffTargetsByYear, academicYear) {
+  const year = academicYear || DEFAULT_ACADEMIC_YEAR;
+  return staffTargetsByYear?.[year] || DEFAULT_STAFF_TARGETS;
+}
+
+export function getMonthlyTargetForStaff(targetsMap, staffName) {
+  const map = targetsMap || DEFAULT_STAFF_TARGETS;
+  if (!staffName) return 3;
+  if (map[staffName] !== undefined) return Number(map[staffName]) || 0;
+  const key = Object.keys(map).find(
+    (k) =>
+      staffName.toLowerCase().includes(k.toLowerCase()) ||
+      k.toLowerCase().includes(staffName.toLowerCase())
+  );
+  return key ? Number(map[key]) || 0 : 3;
+}
+
 function applyAcademicYearFilter(query, academicYear) {
   const year = academicYear || DEFAULT_ACADEMIC_YEAR;
   if (year === DEFAULT_ACADEMIC_YEAR) {
@@ -21,6 +47,37 @@ export const useStore = create(
   isAuthenticated: false,
   user: null,
   academicYear: DEFAULT_ACADEMIC_YEAR,
+  staffTargetsByYear: {
+    '2025/2026': { ...DEFAULT_STAFF_TARGETS },
+    '2026/2027': { ...DEFAULT_STAFF_TARGETS },
+  },
+
+  updateStaffTargets: (year, targetsMap) => {
+    const targetYear = year || get().academicYear || DEFAULT_ACADEMIC_YEAR;
+    const sanitized = {};
+    Object.entries(targetsMap || {}).forEach(([name, val]) => {
+      const cleanName = name.trim();
+      if (cleanName) sanitized[cleanName] = Math.max(0, Number(val) || 0);
+    });
+    set((state) => ({
+      staffTargetsByYear: {
+        ...(state.staffTargetsByYear || {}),
+        [targetYear]: sanitized,
+      },
+    }));
+    return { success: true };
+  },
+
+  resetStaffTargets: (year) => {
+    const targetYear = year || get().academicYear || DEFAULT_ACADEMIC_YEAR;
+    set((state) => ({
+      staffTargetsByYear: {
+        ...(state.staffTargetsByYear || {}),
+        [targetYear]: { ...DEFAULT_STAFF_TARGETS },
+      },
+    }));
+    return { success: true };
+  },
 
   setAcademicYear: (year) => {
     if (!year || year === get().academicYear) return;
@@ -1374,5 +1431,6 @@ export const useStore = create(
     isAuthenticated: state.isAuthenticated, 
     user: state.user,
     academicYear: state.academicYear,
+    staffTargetsByYear: state.staffTargetsByYear,
   }),
 }));

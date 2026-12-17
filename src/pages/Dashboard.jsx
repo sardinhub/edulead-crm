@@ -1,31 +1,12 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TrendingUp, Users, Clock, Phone, CheckCircle2, Plane, XCircle, ChevronDown, X, MessageCircle, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useStore } from '../store/useStore';
+import { useStore, getStaffTargetsMap, getMonthlyTargetForStaff } from '../store/useStore';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
 function cn(...inputs) {
   return twMerge(clsx(inputs));
-}
-
-/** Target konversi bulanan per staff */
-const MONTHLY_TARGETS = {
-  'Fitri Alfani': 5,
-  'Shera': 10,
-  'Bella Sintia': 5,
-  'Salma': 6,
-  'Irfandi Nyondri': 4,
-  'Kasmira': 5,
-};
-
-function getMonthlyTarget(staffName) {
-  if (!staffName) return 3;
-  if (MONTHLY_TARGETS[staffName] !== undefined) return MONTHLY_TARGETS[staffName];
-  const key = Object.keys(MONTHLY_TARGETS).find(
-    k => staffName.toLowerCase().includes(k.toLowerCase()) || k.toLowerCase().includes(staffName.toLowerCase())
-  );
-  return key ? MONTHLY_TARGETS[key] : 3;
 }
 
 const StatCard = ({ title, value, icon: Icon, trend, trendLabel, colorClass }) => (
@@ -173,7 +154,9 @@ const TargetWidget = ({ current, target, userName, monthlyCount, monthlyTarget, 
 export default function Dashboard() {
   const { 
     user, students, leadsRecap, fetchLeadsRecap, fetchStudents, logActivity,
+    academicYear, staffTargetsByYear,
   } = useStore();
+  const activeTargetsMap = getStaffTargetsMap(staffTargetsByYear, academicYear);
   const hotLeads = students.filter(s => s.priority_level === 'High');
   const [arrivalPanel, setArrivalPanel] = useState(null); // null | 'AKTIF' | 'PROSES' | 'BATAL' | 'GELOMBANG_2'
   const [selectedStaffDetail, setSelectedStaffDetail] = useState(null);
@@ -282,7 +265,7 @@ export default function Dashboard() {
     };
   };
 
-  const myMonthlyTarget = getMonthlyTarget(user?.name);
+  const myMonthlyTarget = getMonthlyTargetForStaff(activeTargetsMap, user?.name);
   const myMonthlyData = user?.role === 'Manager' ? { count: 0, students: [] } : calcCurrentMonthConversions(user?.name);
   const myMonthlyCount = myMonthlyData.count;
 
@@ -299,7 +282,7 @@ export default function Dashboard() {
 
   // monthly per staff
   const teamMonthlyAch = user?.role === 'Manager'
-    ? Object.keys(MONTHLY_TARGETS).reduce((acc, name) => {
+    ? Object.keys(activeTargetsMap).reduce((acc, name) => {
         acc[name] = calcCurrentMonthConversions(name);
         return acc;
       }, {})
@@ -534,7 +517,7 @@ export default function Dashboard() {
                 </div>
               </div>
               <div className="space-y-3">
-                {Object.entries(MONTHLY_TARGETS).map(([name, staffTarget]) => {
+                {Object.entries(activeTargetsMap).map(([name, staffTarget]) => {
                   const monthlyData = teamMonthlyAch[name] ?? { count: 0, students: [] };
                   const monthlyCount = monthlyData.count;
                   const pct = Math.min(Math.round((monthlyCount / staffTarget) * 100), 100);
@@ -573,7 +556,7 @@ export default function Dashboard() {
             {/* ── Footer ── */}
             <div className="pt-3 border-t border-slate-100">
               <p className="text-[10px] text-slate-400 italic font-medium leading-relaxed">
-                Target Juli: Irfandi Nyondri = 4, Kasmira = 5, Bella Sintia = 5, Salma = 6, Fitri Alfani = 5, Shera = 10 pangkal lunas.
+                Target ({academicYear}): {Object.entries(activeTargetsMap).map(([n, t]) => `${n} = ${t}`).join(', ')} pangkal lunas.
               </p>
             </div>
           </div>

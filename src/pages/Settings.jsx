@@ -1,9 +1,18 @@
-import React, { useState } from 'react';
-import { User, MessageSquareText, Shield, Loader2, Eye, EyeOff } from 'lucide-react';
-import { useStore } from '../store/useStore';
+import React, { useState, useEffect, useMemo } from 'react';
+import { User, MessageSquareText, Shield, Loader2, Eye, EyeOff, Target, RotateCcw, Save } from 'lucide-react';
+import { useStore, getStaffTargetsMap, getMonthlyTargetForStaff } from '../store/useStore';
 
 export default function Settings() {
-  const { user, changePassword } = useStore();
+  const {
+    user,
+    changePassword,
+    academicYear,
+    marketingStaff,
+    fetchMarketingStaff,
+    staffTargetsByYear,
+    updateStaffTargets,
+    resetStaffTargets,
+  } = useStore();
 
   // State untuk form Ubah Sandi Pribadi
   const [currentPassword, setCurrentPassword] = useState('');
@@ -13,6 +22,72 @@ export default function Settings() {
   const [showNew, setShowNew] = useState(false);
   const [passwordMsg, setPasswordMsg] = useState({ text: '', type: '' });
   const [isSaving, setIsSaving] = useState(false);
+
+  // State untuk form Target Tim Bulanan (Manager Only)
+  const [targetInputs, setTargetInputs] = useState({});
+  const [targetMsg, setTargetMsg] = useState({ text: '', type: '' });
+
+  useEffect(() => {
+    if (user?.role === 'Manager') {
+      fetchMarketingStaff();
+    }
+  }, [user?.role]);
+
+  const savedTargetsMap = useMemo(
+    () => getStaffTargetsMap(staffTargetsByYear, academicYear),
+    [staffTargetsByYear, academicYear]
+  );
+
+  // Sinkronkan daftar staff aktif + target yang tersimpan
+  useEffect(() => {
+    const merged = {};
+    const activeNames = (marketingStaff || [])
+      .filter((s) => s.is_active !== false && s.name)
+      .map((s) => s.name);
+
+    // Utamakan daftar staff aktif dari database
+    activeNames.forEach((name) => {
+      merged[name] = getMonthlyTargetForStaff(savedTargetsMap, name);
+    });
+
+    // Tambahkan key dari savedTargetsMap jika belum terwakili (case-insensitive)
+    Object.entries(savedTargetsMap).forEach(([k, val]) => {
+      const exists = Object.keys(merged).some(
+        (m) => m.toLowerCase() === k.toLowerCase()
+      );
+      if (!exists) {
+        merged[k] = Number(val) || 0;
+      }
+    });
+
+    setTargetInputs(merged);
+    setTargetMsg({ text: '', type: '' });
+  }, [marketingStaff, savedTargetsMap, academicYear]);
+
+  const totalTeamTarget = Object.values(targetInputs).reduce(
+    (sum, v) => sum + (Number(v) || 0),
+    0
+  );
+
+  const handleSaveTargets = (e) => {
+    e.preventDefault();
+    updateStaffTargets(academicYear, targetInputs);
+    setTargetMsg({
+      text: `✅ Target tim Tahun Ajaran ${academicYear} berhasil disimpan!`,
+      type: 'success',
+    });
+    setTimeout(() => setTargetMsg({ text: '', type: '' }), 4000);
+  };
+
+  const handleResetTargets = () => {
+    if (!window.confirm(`Reset target tim Tahun Ajaran ${academicYear} ke nilai default?`)) return;
+    resetStaffTargets(academicYear);
+    setTargetMsg({
+      text: `✅ Target tim Tahun Ajaran ${academicYear} dikembalikan ke default.`,
+      type: 'success',
+    });
+    setTimeout(() => setTargetMsg({ text: '', type: '' }), 4000);
+  };
 
   const handleUpdatePassword = async (e) => {
     e.preventDefault();
@@ -187,6 +262,93 @@ export default function Settings() {
         </div>
 
       </div>
+
+      {/* Pengaturan Target Konversi Tim Bulanan (Manager Only) */}
+      {user?.role === 'Manager' && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-6 md:p-8">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center flex-shrink-0">
+                  <Target className="w-6 h-6" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">Target Konversi Tim (Bulanan)</h2>
+                  <p className="text-sm text-slate-500">
+                    Tentukan target jumlah siswa <span className="font-semibold text-slate-700">Pangkal Lunas</span> per bulan untuk masing-masing staff.
+                  </p>
+                </div>
+              </div>
+              <span className="self-start sm:self-center px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold whitespace-nowrap">
+                Tahun Ajaran: {academicYear}
+              </span>
+            </div>
+
+            <form onSubmit={handleSaveTargets} className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {Object.entries(targetInputs).map(([staffName, targetVal]) => (
+                  <div
+                    key={staffName}
+                    className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-800 truncate">{staffName}</p>
+                      <p className="text-[11px] text-slate-400">Target / bulan</p>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <input
+                        type="number"
+                        min="0"
+                        max="999"
+                        value={targetVal}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setTargetInputs((prev) => ({
+                            ...prev,
+                            [staffName]: val === '' ? '' : Math.max(0, parseInt(val, 10) || 0),
+                          }));
+                        }}
+                        className="w-20 px-3 py-2 rounded-lg border border-slate-200 bg-white text-center text-sm font-black text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                      />
+                      <span className="text-xs font-medium text-slate-400">siswa</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-slate-100">
+                <div className="text-sm text-slate-600">
+                  Total Target Tim / Bulan:{' '}
+                  <span className="font-black text-indigo-700 text-base">{totalTeamTarget}</span>{' '}
+                  <span className="text-xs text-slate-400">pangkal lunas</span>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleResetTargets}
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 text-sm font-semibold transition-colors"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    Reset Default
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md shadow-indigo-200 transition-colors"
+                  >
+                    <Save className="w-4 h-4" />
+                    Simpan Target Tim
+                  </button>
+                </div>
+              </div>
+
+              {targetMsg.text && (
+                <p className="text-sm font-semibold text-emerald-600">{targetMsg.text}</p>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Zona Bahaya / Pembersihan Data (Manager Only) */}
       {user?.role === 'Manager' && (

@@ -8,33 +8,9 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { useStore } from '../store/useStore';
+import { useStore, getStaffTargetsMap, getMonthlyTargetForStaff } from '../store/useStore';
 
 function cn(...inputs) { return twMerge(clsx(inputs)); }
-
-/** Konfigurasi target konversi bulanan per staff */
-const MONTHLY_TARGETS = {
-  // Target 5 konversi per bulan
-  'Fitri Alfani': 5,
-  'Shera': 5,
-  // Target 3 konversi per bulan (default untuk staff berikut)
-  'Bella Sintia': 3,
-  'Salma': 3,
-  'Irfandi Nyondri': 3,
-  'Kasmira': 3,
-};
-
-/** Mendapatkan target bulanan untuk staff tertentu */
-function getMonthlyTarget(staffName) {
-  if (!staffName) return 3;
-  // Cek exact match
-  if (MONTHLY_TARGETS[staffName] !== undefined) return MONTHLY_TARGETS[staffName];
-  // Cek partial match (case-insensitive)
-  const key = Object.keys(MONTHLY_TARGETS).find(
-    k => staffName.toLowerCase().includes(k.toLowerCase()) || k.toLowerCase().includes(staffName.toLowerCase())
-  );
-  return key ? MONTHLY_TARGETS[key] : 3;
-}
 
 function calcCurrentMonthConversions(studentsList, leadsList, staffName) {
   const curYear = new Date().getFullYear();
@@ -292,6 +268,9 @@ export default function StaffMonitorCard({ staff, reports, index }) {
   const [showDetail, setShowDetail] = useState(false);
   const students = useStore(state => state.students);
   const leadsRecap = useStore(state => state.leadsRecap);
+  const academicYear = useStore(state => state.academicYear);
+  const staffTargetsByYear = useStore(state => state.staffTargetsByYear);
+  const activeTargetsMap = getStaffTargetsMap(staffTargetsByYear, academicYear);
 
   const totalFollowUp = reports.reduce((s, r) => s + (r.leads_followed_up || 0), 0);
   const totalResponded = reports.reduce((s, r) => s + (r.leads_responded || 0), 0);
@@ -337,7 +316,7 @@ export default function StaffMonitorCard({ staff, reports, index }) {
   const perfLabel = perfScore >= 70 ? 'Performa Baik' : perfScore >= 40 ? 'Performa Sedang' : 'Perlu Peningkatan';
 
   // ── Target & pencapaian bulan berjalan ─────────────────────────────
-  const monthlyTarget = getMonthlyTarget(staff.name);
+  const monthlyTarget = getMonthlyTargetForStaff(activeTargetsMap, staff.name);
   const currentMonthConversions = calcCurrentMonthConversions(students, leadsRecap, staff.name);
   const achievementPct = Math.min((currentMonthConversions / monthlyTarget) * 100, 100);
   const isAchieved = currentMonthConversions >= monthlyTarget;
