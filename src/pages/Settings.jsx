@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { User, MessageSquareText, Shield, Loader2, Eye, EyeOff, Target, RotateCcw, Save } from 'lucide-react';
+import { User, MessageSquareText, Shield, Loader2, Eye, EyeOff, Target, RotateCcw, Save, CloudOff, Cloud, Download, Upload } from 'lucide-react';
 import { useStore, getStaffTargetsMap, getMonthlyTargetForStaff } from '../store/useStore';
+import { isUsingLocalFallback, getSupabaseHost, exportLocalDatabase, importLocalDatabase } from '../lib/supabase';
 
 export default function Settings() {
   const {
@@ -23,9 +24,64 @@ export default function Settings() {
   const [passwordMsg, setPasswordMsg] = useState({ text: '', type: '' });
   const [isSaving, setIsSaving] = useState(false);
 
-  // State untuk form Target Tim Bulanan (Manager Only)
+  // State untuk form Target Tim Bulanan (Manager only)
   const [targetInputs, setTargetInputs] = useState({});
   const [targetMsg, setTargetMsg] = useState({ text: '', type: '' });
+
+  // State untuk Sinkronisasi / Backup-Restore antar perangkat
+  const [syncMsg, setSyncMsg] = useState({ text: '', type: '' });
+  const isLocalMode = isUsingLocalFallback();
+  const supabaseHost = getSupabaseHost();
+
+  const handleExportSyncFile = () => {
+    const backup = exportLocalDatabase();
+    backup.staffTargetsByYear = staffTargetsByYear;
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `EduLead_Sync_Backup_${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setSyncMsg({ text: '✅ File backup berhasil diunduh. Kirim file ini ke HP lalu klik "Import Data dari File".', type: 'success' });
+  };
+
+  const handleImportSyncFile = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      try {
+        const parsed = JSON.parse(evt.target.result);
+        const res = importLocalDatabase(parsed);
+        if (res.success) {
+          if (parsed.staffTargetsByYear) {
+            Object.entries(parsed.staffTargetsByYear).forEach(([yr, map]) => {
+              updateStaffTargets(yr, map);
+            });
+          }
+          const st = useStore.getState();
+          st.fetchSystemUsers();
+          st.fetchStudents();
+          st.fetchLeadsRecap();
+          st.fetchUnregisteredStudents();
+          st.fetchActivityReports();
+          st.fetchReferralLogs();
+          st.fetchTeamNotes();
+          setSyncMsg({
+            text: `✅ Berhasil sinkronisasi ${res.totalRows} data (${res.importedCount} tabel). Semua halaman sudah diperbarui!`,
+            type: 'success',
+          });
+        } else {
+          setSyncMsg({ text: '❌ ' + res.error, type: 'error' });
+        }
+      } catch (err) {
+        setSyncMsg({ text: '❌ File JSON rusak atau tidak valid.', type: 'error' });
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
 
   useEffect(() => {
     if (user?.role === 'Manager') {
@@ -349,6 +405,64 @@ export default function Settings() {
           </div>
         </div>
       )}
+
+      {/* Status Database & Sinkronisasi Antar Perangkat */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-6 md:p-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+            <div className="flex items-center gap-4">
+              <div className={`w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 ${isLocalMode ? 'bg-amber-100 text-amber-600' : 'bg-emerald-100 text-emerald-600'}`}>
+                {isLocalMode ? <CloudOff className="w-6 h-6" /> : <Cloud className="w-6 h-6" />}
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Status Database & Sinkronisasi Perangkat</h2>
+                <p className="text-sm text-slate-500">
+                  {isLocalMode
+                    ? 'Server cloud Supabase lama sedang offline. Data saat ini disimpan lokal di masing-masing browser.'
+                    : `Terhubung ke Cloud Supabase (${supabaseHost}) — semua perangkat otomatis sinkron.`}
+                </p>
+              </div>
+            </div>
+            <span className={`self-start sm:self-center px-3 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap ${isLocalMode ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+              {isLocalMode ? '⚠️ Mode Lokal (Per Perangkat)' : '🟢 Cloud Online'}
+            </span>
+          </div>
+
+          {isLocalMode && (
+            <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-900 leading-relaxed mb-5">
+              <strong>Mengapa data Laptop & HP berbeda?</strong> Karena proyek Supabase lama (<code>{supabaseHost}</code>) sudah tidak aktif, perubahan yang Anda buat di Laptop hanya tersimpan di browser Laptop. Agar sinkron otomatis selamanya, hubungkan proyek Supabase baru di Vercel & <code>.env.local</code>, atau gunakan tombol di bawah untuk memindahkan data Laptop ke HP secara instan.
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleExportSyncFile}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md shadow-indigo-200 transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              Export Data Perangkat Ini (.json)
+            </button>
+
+            <label className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-sm font-bold cursor-pointer transition-colors">
+              <Upload className="w-4 h-4" />
+              Import Data dari File (.json)
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportSyncFile}
+                className="hidden"
+              />
+            </label>
+          </div>
+
+          {syncMsg.text && (
+            <p className={`mt-4 text-sm font-semibold ${syncMsg.type === 'error' ? 'text-red-500' : 'text-emerald-600'}`}>
+              {syncMsg.text}
+            </p>
+          )}
+        </div>
+      </div>
 
       {/* Zona Bahaya / Pembersihan Data (Manager Only) */}
       {user?.role === 'Manager' && (

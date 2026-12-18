@@ -75,6 +75,48 @@ export function resetLocalDatabaseToSeed() {
   });
 }
 
+export function isUsingLocalFallback() {
+  return useLocalFallback;
+}
+
+export function getSupabaseHost() {
+  return supabaseUrl || '';
+}
+
+export function exportLocalDatabase() {
+  const tables = {};
+  Object.keys(backupSeed).forEach((table) => {
+    tables[table] = loadTable(table);
+  });
+  return {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    tables,
+  };
+}
+
+export function importLocalDatabase(payload) {
+  const tablesObj = payload?.tables || payload;
+  if (!tablesObj || typeof tablesObj !== 'object') {
+    return { success: false, error: 'Format file backup tidak valid.' };
+  }
+  const knownTables = Object.keys(backupSeed);
+  let importedCount = 0;
+  let totalRows = 0;
+  knownTables.forEach((table) => {
+    if (Array.isArray(tablesObj[table])) {
+      const normalized = normalizeRows(table, tablesObj[table]);
+      saveTable(table, normalized);
+      importedCount++;
+      totalRows += normalized.length;
+    }
+  });
+  if (importedCount === 0) {
+    return { success: false, error: 'Tidak ditemukan tabel data yang valid di dalam file.' };
+  }
+  return { success: true, importedCount, totalRows };
+}
+
 function generateUUID() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
     return crypto.randomUUID();
