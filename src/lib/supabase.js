@@ -167,6 +167,27 @@ export async function uploadLocalDatabaseToCloud(staffTargetsByYear = null) {
       if (!rows.length) continue;
 
       const CHUNK = 500;
+      if (table === 'login_logs') {
+        const numericRows = rows.filter((r) => /^\d+$/.test(String(r.id || '')));
+        const newLocalRows = rows
+          .filter((r) => !/^\d+$/.test(String(r.id || '')))
+          .map(({ id, ...rest }) => rest);
+
+        for (let i = 0; i < numericRows.length; i += CHUNK) {
+          const chunk = numericRows.slice(i, i + CHUNK);
+          const { error } = await realSupabase.from('login_logs').upsert(chunk, { onConflict: 'id' });
+          if (error) return { success: false, error: `Gagal upload login_logs: ${error.message}` };
+          totalRows += chunk.length;
+        }
+        for (let i = 0; i < newLocalRows.length; i += CHUNK) {
+          const chunk = newLocalRows.slice(i, i + CHUNK);
+          const { error } = await realSupabase.from('login_logs').insert(chunk);
+          if (error) return { success: false, error: `Gagal upload login_logs: ${error.message}` };
+          totalRows += chunk.length;
+        }
+        continue;
+      }
+
       for (let i = 0; i < rows.length; i += CHUNK) {
         const chunk = rows.slice(i, i + CHUNK);
         const { error } = await realSupabase
