@@ -117,6 +117,32 @@ export function importLocalDatabase(payload) {
   return { success: true, importedCount, totalRows };
 }
 
+const TABLE_COLUMNS = {
+  system_users: ['id', 'name', 'email', 'password', 'role', 'is_active', 'created_at'],
+  students: ['id', 'nama', 'telepon', 'asal_sekolah', 'tanggal_daftar', 'status_pembayaran', 'pic_staff', 'nominal_pembayaran', 'catatan', 'program_interest', 'priority_level', 'priority_score', 'status_current', 'created_at', 'arrival_status', 'academic_year'],
+  leads_recap: ['id', 'student_name', 'school', 'phone', 'program', 'note', 'staff_id', 'staff_name', 'created_at', 'status', 'referral', 'arrival_status', 'referred_by', 'academic_year'],
+  unregistered_students: ['id', 'student_name', 'school', 'phone', 'program', 'referral', 'staff_id', 'staff_name', 'created_at', 'notes', 'academic_year'],
+  activity_reports: ['id', 'staff_id', 'staff_name', 'report_date', 'leads_followed_up', 'leads_responded', 'leads_converted', 'response_notes', 'follow_up_actions', 'obstacles', 'next_day_plan', 'created_at', 'updated_at', 'responded_leads_details', 'academic_year'],
+  referral_monitoring: ['id', 'lead_id', 'student_name', 'school', 'program', 'activity_date', 'student_response', 'staff_action', 'pic_staff', 'created_at', 'notes', 'academic_year'],
+  team_notes: ['id', 'title', 'content', 'author_id', 'author_name', 'created_at', 'updated_at', 'note_date', 'academic_year'],
+  activities: ['id', 'student_id', 'user_name', 'action_type', 'status_before', 'status_after', 'notes', 'created_at'],
+  login_logs: ['id', 'user_id', 'user_name', 'email', 'role', 'device_info', 'login_date', 'login_time', 'created_at'],
+  chat_messages: ['id', 'sender_id', 'sender_name', 'sender_role', 'recipient_id', 'recipient_name', 'message', 'is_read', 'created_at'],
+  app_settings: ['key', 'value', 'updated_at'],
+};
+
+function sanitizeRowsForCloud(tableName, rows) {
+  const allowed = TABLE_COLUMNS[tableName];
+  if (!allowed) return rows;
+  return rows.map((row) => {
+    const clean = {};
+    allowed.forEach((col) => {
+      if (row[col] !== undefined) clean[col] = row[col];
+    });
+    return clean;
+  });
+}
+
 export async function uploadLocalDatabaseToCloud(staffTargetsByYear = null) {
   if (!realSupabase) {
     return { success: false, error: 'Konfigurasi Supabase Cloud belum tersedia.' };
@@ -137,7 +163,7 @@ export async function uploadLocalDatabaseToCloud(staffTargetsByYear = null) {
   let totalRows = 0;
   try {
     for (const table of order) {
-      const rows = normalizeRows(table, loadTable(table));
+      const rows = sanitizeRowsForCloud(table, normalizeRows(table, loadTable(table)));
       if (!rows.length) continue;
 
       const CHUNK = 500;
@@ -288,6 +314,13 @@ class LocalQueryBuilder {
     return this;
   }
 
+  upsert(rows, options = {}) {
+    this.operation = 'upsert';
+    this.payload = Array.isArray(rows) ? rows : [rows];
+    this.upsertOptions = options;
+    return this;
+  }
+
   update(updates) {
     this.operation = 'update';
     this.payload = updates;
@@ -391,6 +424,32 @@ class LocalQueryBuilder {
   _execute() {
     const tableRows = loadTable(this.tableName);
 
+    if (this.operation === 'upsert') {
+      const conflictCol = this.upsertOptions?.onConflict || 'id';
+      const nowIso = new Date().toISOString();
+      const upserted = [];
+      for (const item of this.payload) {
+        const keyVal = item[conflictCol];
+        const idx = keyVal !== undefined && keyVal !== null
+          ? tableRows.findIndex((r) => r[conflictCol] === keyVal)
+          : -1;
+        const row = {
+          ...(idx >= 0 ? tableRows[idx] : { created_at: nowIso }),
+          ...item,
+          updated_at: nowIso,
+        };
+        if (idx >= 0) {
+          tableRows[idx] = row;
+        } else {
+          tableRows.push(row);
+        }
+        upserted.push(row);
+      }
+      saveTable(this.tableName, tableRows);
+      if (this.returnSingle) return { data: upserted[0] || null, error: null };
+      return { data: upserted, error: null };
+    }
+
     if (this.operation === 'insert') {
       const nowIso = new Date().toISOString();
       const inserted = [];
@@ -456,7 +515,12 @@ class LocalQueryBuilder {
           ? matchedIds.has(row.id)
           : this.filters.every((fn) => fn(row));
         if (isMatch) {
-          const updated = { ...row, ...this.payload, updated_at: new Date().toISOString() };
+          const hasUpdatedAt = ['activity_reports', 'team_notes', 'app_settings'].includes(this.tableName);
+          const updated = {
+            ...row,
+            ...this.payload,
+            ...(hasUpdatedAt ? { updated_at: new Date().toISOString() } : {}),
+          };
           updatedRows.push(updated);
           return updated;
         }
@@ -567,6 +631,7 @@ class HybridQueryBuilder {
 
   select(...args) { return this._record('select', args); }
   insert(...args) { return this._record('insert', args); }
+  upsert(...args) { return this._record('upsert', args); }
   update(...args) { return this._record('update', args); }
   delete(...args) { return this._record('delete', args); }
   eq(...args) { return this._record('eq', args); }
