@@ -294,6 +294,67 @@ export default function LeadsRecap() {
     return s.student_name?.toLowerCase().includes(term) || s.school?.toLowerCase().includes(term);
   });
 
+  // Helper: ambil nilai dari berbagai kemungkinan nama kolom (case-insensitive)
+  const pickColumn = (item, ...keys) => {
+    const itemKeys = Object.keys(item);
+    for (const k of keys) {
+      if (item[k] !== undefined && item[k] !== null && String(item[k]).trim() !== '') {
+        return item[k];
+      }
+      const matchedKey = itemKeys.find((ik) => ik.trim().toLowerCase() === k.toLowerCase());
+      if (matchedKey && item[matchedKey] !== undefined && item[matchedKey] !== null && String(item[matchedKey]).trim() !== '') {
+        return item[matchedKey];
+      }
+    }
+    return '';
+  };
+
+  // Helper: normalisasi nomor HP dari Excel
+  const normalizePhoneNumber = (val) => {
+    if (!val && val !== 0) return '';
+    let str = String(val).trim();
+    if (str.includes('e') || str.includes('E')) {
+      str = Number(val).toFixed(0);
+    }
+    if (str.startsWith('62')) str = '0' + str.slice(2);
+    if (/^8\d{7,}$/.test(str)) str = '0' + str;
+    return str;
+  };
+
+  // Handler: Download Template Excel sesuai judul tabel Rekap Leads
+  const handleDownloadTemplate = () => {
+    const templateRows = [
+      {
+        'Tanggal Daftar': new Date().toISOString().split('T')[0],
+        'Nama Siswa': 'CONTOH NAMA SISWA',
+        'No. Telepon': '081234567890',
+        'Asal Sekolah': 'SMAN 1 JAYAPURA',
+        'Status Follow-up': 'Belum Dihubungi',
+        'Program': 'AVSEC',
+        'Referral': 'UMUM',
+        'Keterangan': 'PENDAFTARAN',
+        'PIC Staff': marketingStaff?.[0]?.name || user?.name || '',
+      },
+    ];
+
+    const ws = XLSX.utils.json_to_sheet(templateRows);
+    ws['!cols'] = [
+      { wch: 15 }, // Tanggal Daftar
+      { wch: 24 }, // Nama Siswa
+      { wch: 16 }, // No. Telepon
+      { wch: 24 }, // Asal Sekolah
+      { wch: 18 }, // Status Follow-up
+      { wch: 15 }, // Program
+      { wch: 16 }, // Referral
+      { wch: 16 }, // Keterangan
+      { wch: 18 }, // PIC Staff
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Template Rekap Leads');
+    XLSX.writeFile(wb, 'Template_Import_Rekap_Leads.xlsx');
+  };
+
   // Handler: Parsing Excel (Leads Recap)
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
@@ -305,11 +366,11 @@ export default function LeadsRecap() {
       const wb = XLSX.read(bstr, { type: 'binary', cellDates: true });
       const wsname = wb.SheetNames[0];
       const ws = wb.Sheets[wsname];
-      const data = XLSX.utils.sheet_to_json(ws);
+      const data = XLSX.utils.sheet_to_json(ws, { defval: '' });
       
-      // Mapping sederhana: Cari header yang mirip
+      // Mapping fleksibel sesuai template & variasi header umum
       const mapped = data.map(item => {
-        let rawDate = item['Tanggal Daftar'] || item['Tanggal'] || item['Date'] || item['Waktu'];
+        let rawDate = pickColumn(item, 'Tanggal Daftar', 'Tanggal', 'Date', 'Waktu');
         let created_at = undefined;
 
         if (rawDate) {
@@ -335,13 +396,24 @@ export default function LeadsRecap() {
           }
         }
 
+        const studentName = String(pickColumn(item, 'Nama Siswa', 'Nama', 'Name') || '').trim();
+        const school = String(pickColumn(item, 'Asal Sekolah', 'Sekolah', 'School', 'Asal') || '').trim();
+        const phone = normalizePhoneNumber(pickColumn(item, 'No. Telepon', 'Telepon', 'WhatsApp', 'No. HP', 'No HP', 'HP', 'Phone'));
+        const status = String(pickColumn(item, 'Status Follow-up', 'Status') || 'Belum Dihubungi').trim();
+        const program = String(pickColumn(item, 'Program', 'Tujuan', 'Jurusan') || '').trim();
+        const referral = String(pickColumn(item, 'Referral', 'Referal', 'Referensi', 'Sumber') || '').trim();
+        const note = String(pickColumn(item, 'Keterangan', 'Catatan') || '').trim();
+        const picStaff = String(pickColumn(item, 'PIC Staff', 'Staff', 'PIC') || '').trim();
+
         return {
-          student_name: item['Nama Siswa'] || item['Nama'] || '',
-          school: item['Asal Sekolah'] || item['Sekolah'] || '',
-          phone: String(item['No. Telepon'] || item['Telepon'] || item['WhatsApp'] || ''),
-          program: item['Program'] || item['Tujuan'] || '',
-          note: item['Keterangan'] || item['Catatan'] || '',
-          referral: item['Referral'] || item['Referal'] || item['Referensi'] || item['Sumber'] || '',
+          student_name: studentName,
+          school,
+          phone,
+          status: status || 'Belum Dihubungi',
+          program,
+          note,
+          referral,
+          ...(picStaff ? { staff_name: picStaff } : {}),
           ...(created_at ? { created_at } : {})
         };
       }).filter(item => item.student_name);
@@ -352,19 +424,39 @@ export default function LeadsRecap() {
   };
 
   const handleConfirmImport = async () => {
-    if (!selectedStaff && isManager) {
-      alert('Silakan pilih Staff PIC untuk leads ini');
+    const hasStaffColumn = previewData.every(l => l.staff_name);
+    if (!selectedStaff && isManager && !hasStaffColumn) {
+      alert('Silakan pilih Staff PIC untuk leads ini (atau isi kolom PIC Staff di Excel)');
       return;
     }
     
     setImportLoading(true);
     const staffObj = marketingStaff.find(s => s.id === selectedStaff);
     
-    const finalLeads = previewData.map(l => ({
-      ...l,
-      staff_id: isManager ? selectedStaff : user.id,
-      staff_name: isManager ? staffObj?.name : user.name
-    }));
+    const finalLeads = previewData.map(l => {
+      if (!isManager) {
+        return {
+          ...l,
+          staff_id: user.id,
+          staff_name: user.name,
+        };
+      }
+      if (selectedStaff) {
+        return {
+          ...l,
+          staff_id: selectedStaff,
+          staff_name: staffObj?.name || l.staff_name,
+        };
+      }
+      const matchedStaff = marketingStaff.find(
+        s => s.name?.trim().toLowerCase() === l.staff_name?.trim().toLowerCase()
+      );
+      return {
+        ...l,
+        staff_id: matchedStaff?.id || null,
+        staff_name: matchedStaff?.name || l.staff_name,
+      };
+    });
 
     const result = await importLeadsRecap(finalLeads);
     setImportLoading(false);
@@ -701,6 +793,14 @@ export default function LeadsRecap() {
               >
                 <Trash2 className="w-4 h-4" />
                 Bersihkan Data
+              </button>
+              <button 
+                onClick={handleDownloadTemplate}
+                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-amber-50 border border-amber-200 text-amber-700 rounded-xl font-bold hover:bg-amber-100 transition-all outline-none shadow-sm"
+                title="Download format template Excel untuk Import Rekap Leads"
+              >
+                <Download className="w-4 h-4" />
+                Template Excel
               </button>
               <button 
                 onClick={() => setIsImportModalOpen(true)}
@@ -1285,7 +1385,7 @@ export default function LeadsRecap() {
                   </div>
                   <div>
                     <h3 className="font-bold text-slate-900 text-xl">Import Leads dari Excel</h3>
-                    <p className="text-xs text-slate-500 italic">Dukung format: Tanggal, Nama, Sekolah, Telepon, Program, Keterangan</p>
+                    <p className="text-xs text-slate-500 italic">Kolom: Tanggal Daftar, Nama Siswa, No. Telepon, Asal Sekolah, Status Follow-up, Program, Referral, Keterangan, PIC Staff</p>
                   </div>
                 </div>
                 <button onClick={() => setIsImportModalOpen(false)} className="p-2 text-slate-400 hover:bg-slate-50 rounded-xl transition-colors">
@@ -1383,8 +1483,15 @@ export default function LeadsRecap() {
                 )}
               </div>
 
-              <div className="p-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-                <p className="text-xs text-slate-400 font-medium">Bantuan? Tanyakan Admin IT</p>
+              <div className="p-6 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={handleDownloadTemplate}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-xl text-xs font-bold hover:bg-amber-100 transition-all"
+                >
+                  <Download className="w-4 h-4" />
+                  Download Template Excel
+                </button>
                 <div className="flex gap-3">
                   <button 
                     onClick={() => setIsImportModalOpen(false)}
@@ -2023,8 +2130,15 @@ export default function LeadsRecap() {
               </div>
 
               {/* Footer */}
-              <div className="p-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-                <p className="text-xs text-slate-400 font-medium">Bantuan? Tanyakan Admin IT</p>
+              <div className="p-6 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={handleDownloadTemplate}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-xl text-xs font-bold hover:bg-amber-100 transition-all"
+                >
+                  <Download className="w-4 h-4" />
+                  Download Template Excel
+                </button>
                 <div className="flex gap-3">
                   <button
                     onClick={() => { setIsUnregImportModalOpen(false); setUnregPreviewData([]); }}
