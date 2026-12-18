@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { User, MessageSquareText, Shield, Loader2, Eye, EyeOff, Target, RotateCcw, Save, CloudOff, Cloud, Download, Upload } from 'lucide-react';
 import { useStore, getStaffTargetsMap, getMonthlyTargetForStaff } from '../store/useStore';
-import { isUsingLocalFallback, getSupabaseHost, exportLocalDatabase, importLocalDatabase } from '../lib/supabase';
+import { isUsingLocalFallback, getSupabaseHost, exportLocalDatabase, importLocalDatabase, uploadLocalDatabaseToCloud } from '../lib/supabase';
 
 export default function Settings() {
   const {
@@ -30,8 +30,33 @@ export default function Settings() {
 
   // State untuk Sinkronisasi / Backup-Restore antar perangkat
   const [syncMsg, setSyncMsg] = useState({ text: '', type: '' });
+  const [isUploadingCloud, setIsUploadingCloud] = useState(false);
   const isLocalMode = isUsingLocalFallback();
   const supabaseHost = getSupabaseHost();
+
+  const handleUploadLocalToCloud = async () => {
+    if (!window.confirm('Unggah seluruh data lokal di browser ini (2025/2026 & 2026/2027) ke Cloud Supabase?')) return;
+    setIsUploadingCloud(true);
+    setSyncMsg({ text: '', type: '' });
+    const res = await uploadLocalDatabaseToCloud(staffTargetsByYear);
+    setIsUploadingCloud(false);
+    if (res.success) {
+      const st = useStore.getState();
+      st.fetchSystemUsers();
+      st.fetchStudents();
+      st.fetchLeadsRecap();
+      st.fetchUnregisteredStudents();
+      st.fetchActivityReports();
+      st.fetchReferralLogs();
+      st.fetchTeamNotes();
+      setSyncMsg({
+        text: `✅ Berhasil migrasi ${res.totalRows} data lokal (2025/2026 & 2026/2027) ke Cloud Supabase!`,
+        type: 'success',
+      });
+    } else {
+      setSyncMsg({ text: '❌ ' + res.error, type: 'error' });
+    }
+  };
 
   const handleExportSyncFile = () => {
     const backup = exportLocalDatabase();
@@ -435,6 +460,18 @@ export default function Settings() {
           )}
 
           <div className="flex flex-wrap items-center gap-3">
+            {!isLocalMode && (
+              <button
+                type="button"
+                onClick={handleUploadLocalToCloud}
+                disabled={isUploadingCloud}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-bold shadow-md shadow-emerald-200 transition-colors"
+              >
+                {isUploadingCloud ? <Loader2 className="w-4 h-4 animate-spin" /> : <Cloud className="w-4 h-4" />}
+                {isUploadingCloud ? 'Mengunggah ke Cloud...' : 'Migrasi Data Lokal → Cloud Supabase'}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleExportSyncFile}

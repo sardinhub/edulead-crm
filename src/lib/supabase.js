@@ -117,6 +117,58 @@ export function importLocalDatabase(payload) {
   return { success: true, importedCount, totalRows };
 }
 
+export async function uploadLocalDatabaseToCloud(staffTargetsByYear = null) {
+  if (!realSupabase) {
+    return { success: false, error: 'Konfigurasi Supabase Cloud belum tersedia.' };
+  }
+  const order = [
+    'system_users',
+    'students',
+    'leads_recap',
+    'unregistered_students',
+    'activity_reports',
+    'referral_monitoring',
+    'team_notes',
+    'activities',
+    'login_logs',
+    'chat_messages',
+  ];
+
+  let totalRows = 0;
+  try {
+    for (const table of order) {
+      const rows = normalizeRows(table, loadTable(table));
+      if (!rows.length) continue;
+
+      const CHUNK = 500;
+      for (let i = 0; i < rows.length; i += CHUNK) {
+        const chunk = rows.slice(i, i + CHUNK);
+        const { error } = await realSupabase
+          .from(table)
+          .upsert(chunk, { onConflict: 'id' });
+        if (error) {
+          return { success: false, error: `Gagal upload ${table}: ${error.message}` };
+        }
+        totalRows += chunk.length;
+      }
+    }
+
+    if (staffTargetsByYear) {
+      await realSupabase
+        .from('app_settings')
+        .upsert({
+          key: 'staffTargetsByYear',
+          value: staffTargetsByYear,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'key' });
+    }
+
+    return { success: true, totalRows };
+  } catch (err) {
+    return { success: false, error: err?.message || 'Gagal mengunggah ke Cloud Supabase.' };
+  }
+}
+
 function generateUUID() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) {
     return crypto.randomUUID();
