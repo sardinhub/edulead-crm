@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   UserPlus, Shield, Mail, Users, Loader2, CheckCircle2,
   UserX, UserCheck, Eye, EyeOff, AlertTriangle, RefreshCw,
-  Calendar, Crown, KeyRound, X
+  Calendar, Crown, KeyRound, X, Pencil, Trash2, Save
 } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { clsx } from 'clsx';
@@ -27,6 +27,8 @@ export default function UserManagement() {
     deactivateUser,
     reactivateUser,
     changePassword,
+    updateUser,
+    deleteUser,
     isAuthLoading,
   } = useStore();
 
@@ -44,6 +46,53 @@ export default function UserManagement() {
   const [showPw, setShowPw] = useState(false);
   const [pwMsg, setPwMsg] = useState({ text: '', type: '' });
   const [pwLoading, setPwLoading] = useState(false);
+
+  // State modal edit pengguna (Manager only)
+  const [editModal, setEditModal] = useState(null); // { id, name, email, role }
+  const [editMsg, setEditMsg] = useState({ text: '', type: '' });
+  const [editLoading, setEditLoading] = useState(false);
+
+  const openEditModal = (u) => {
+    setEditModal({ id: u.id, name: u.name, email: u.email, role: u.role });
+    setEditMsg({ text: '', type: '' });
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!editModal?.name?.trim() || !editModal?.email?.trim()) {
+      setEditMsg({ text: '❌ Nama dan Email wajib diisi.', type: 'error' });
+      return;
+    }
+    setEditLoading(true);
+    const result = await updateUser(editModal.id, {
+      name: editModal.name,
+      email: editModal.email,
+      role: editModal.role,
+    });
+    setEditLoading(false);
+    if (result?.success) {
+      setEditMsg({ text: '✅ Data pengguna berhasil diperbarui!', type: 'success' });
+      setTimeout(() => setEditModal(null), 1000);
+    } else {
+      setEditMsg({ text: '❌ Gagal: ' + (result?.error || 'Coba lagi.'), type: 'error' });
+    }
+  };
+
+  const handleDeleteUser = async (u) => {
+    if (u.id === currentUser?.id) {
+      alert('Tidak dapat menghapus akun yang sedang login!');
+      return;
+    }
+    if (!window.confirm(`⚠️ Hapus permanen pengguna "${u.name}" (${u.email})?\n\nTindakan ini tidak dapat dibatalkan.`)) {
+      return;
+    }
+    setActionLoading(u.id);
+    const result = await deleteUser(u.id);
+    setActionLoading(null);
+    if (!result?.success) {
+      alert('❌ Gagal menghapus pengguna: ' + (result?.error || 'Coba lagi.'));
+    }
+  };
 
   const openPwModal = (u) => {
     setPwModal({ userId: u.id, userName: u.name });
@@ -439,40 +488,59 @@ export default function UserManagement() {
                         </div>
                       </td>
 
-                      {/* Aksi toggle aktif */}
+                      {/* Aksi: Edit, Ubah Sandi, Aktif/Nonaktif, Hapus */}
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {/* Ubah Password (Manager only, bukan diri sendiri) */}
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           {currentUser?.role === 'Manager' && (
-                            <button
-                              onClick={() => openPwModal(u)}
-                              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-all"
-                            >
-                              <KeyRound className="w-3.5 h-3.5" /> Ubah Sandi
-                            </button>
+                            <>
+                              <button
+                                onClick={() => openEditModal(u)}
+                                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 transition-all"
+                                title="Edit Pengguna"
+                              >
+                                <Pencil className="w-3.5 h-3.5" /> Edit
+                              </button>
+                              <button
+                                onClick={() => openPwModal(u)}
+                                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-all"
+                                title="Ubah Kata Sandi"
+                              >
+                                <KeyRound className="w-3.5 h-3.5" /> Sandi
+                              </button>
+                            </>
                           )}
-                          {/* Aktif/Nonaktif — tidak bisa ke diri sendiri */}
-                          {u.id === currentUser?.id ? (
-                            <span className="text-xs text-slate-300 italic">—</span>
-                          ) : (
-                            <button
-                              onClick={() => handleToggleActive(u.id, u.is_active)}
-                              disabled={actionLoading === u.id}
-                              className={cn(
-                                'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-50',
-                                u.is_active
-                                  ? 'bg-red-50 text-red-600 hover:bg-red-100'
-                                  : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                          {/* Aktif/Nonaktif & Hapus — tidak bisa ke diri sendiri */}
+                          {u.id !== currentUser?.id && (
+                            <>
+                              <button
+                                onClick={() => handleToggleActive(u.id, u.is_active)}
+                                disabled={actionLoading === u.id}
+                                className={cn(
+                                  'flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-50',
+                                  u.is_active
+                                    ? 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                    : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                )}
+                              >
+                                {actionLoading === u.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : u.is_active ? (
+                                  <><UserX className="w-3.5 h-3.5" /> Nonaktifkan</>
+                                ) : (
+                                  <><UserCheck className="w-3.5 h-3.5" /> Aktifkan</>
+                                )}
+                              </button>
+                              {currentUser?.role === 'Manager' && (
+                                <button
+                                  onClick={() => handleDeleteUser(u)}
+                                  disabled={actionLoading === u.id}
+                                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-red-600 hover:bg-red-100 transition-all disabled:opacity-50"
+                                  title="Hapus Pengguna"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" /> Hapus
+                                </button>
                               )}
-                            >
-                              {actionLoading === u.id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : u.is_active ? (
-                                <><UserX className="w-3.5 h-3.5" /> Nonaktifkan</>
-                              ) : (
-                                <><UserCheck className="w-3.5 h-3.5" /> Aktifkan</>
-                              )}
-                            </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -586,6 +654,111 @@ export default function UserManagement() {
                     className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 disabled:opacity-60 transition-colors flex items-center justify-center gap-1.5 shadow-md shadow-indigo-200"
                   >
                     {pwLoading ? <><Loader2 className="w-4 h-4 animate-spin" /> Menyimpan...</> : <><KeyRound className="w-4 h-4" /> Simpan</>}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── Modal Edit Pengguna (Manager) ─────────────────────────────────── */}
+      <AnimatePresence>
+        {editModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={(e) => { if (e.target === e.currentTarget) setEditModal(null); }}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6"
+            >
+              <div className="flex items-center justify-between mb-5">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center">
+                    <Pencil className="w-5 h-5 text-amber-600" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-slate-900 text-base">Edit Pengguna</h3>
+                    <p className="text-xs text-slate-400">Perbarui nama, email, atau jabatan</p>
+                  </div>
+                </div>
+                <button onClick={() => setEditModal(null)} className="p-1.5 text-slate-400 hover:bg-slate-100 rounded-lg transition-colors">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleEditSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Nama Lengkap</label>
+                  <input
+                    required
+                    autoFocus
+                    type="text"
+                    value={editModal.name}
+                    onChange={(e) => setEditModal((m) => ({ ...m, name: e.target.value }))}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Email Akun</label>
+                  <input
+                    required
+                    type="email"
+                    value={editModal.email}
+                    onChange={(e) => setEditModal((m) => ({ ...m, email: e.target.value }))}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2.5 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1.5">Jabatan Sistem</label>
+                  <div className="flex gap-2">
+                    {roleOptions.map((r) => (
+                      <button
+                        key={r.value}
+                        type="button"
+                        onClick={() => setEditModal((m) => ({ ...m, role: r.value }))}
+                        className={cn(
+                          'flex-1 py-2.5 rounded-xl text-xs font-bold border-2 transition-all',
+                          editModal.role === r.value
+                            ? r.value === 'Manager'
+                              ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                              : 'border-slate-400 bg-slate-100 text-slate-700'
+                            : 'border-slate-200 bg-white text-slate-400 hover:border-slate-300'
+                        )}
+                      >
+                        {r.value === 'Manager' && <Crown className="w-3 h-3 inline mr-1" />}
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {editMsg.text && (
+                  <p className={`text-sm font-medium ${editMsg.type === 'error' ? 'text-red-500' : 'text-emerald-600'}`}>
+                    {editMsg.text}
+                  </p>
+                )}
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setEditModal(null)}
+                    className="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-colors"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={editLoading}
+                    className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 disabled:opacity-60 transition-colors flex items-center justify-center gap-1.5 shadow-md shadow-indigo-200"
+                  >
+                    {editLoading ? <><Loader2 className="w-4 h-4 animate-spin" /> Menyimpan...</> : <><Save className="w-4 h-4" /> Simpan</>}
                   </button>
                 </div>
               </form>

@@ -231,6 +231,66 @@ export const useStore = create(
     return { success: false, error: error.message };
   },
 
+  updateUser: async (userId, { name, email, role }) => {
+    const cleanName = name?.trim();
+    const cleanEmail = email?.trim();
+    if (!cleanName || !cleanEmail) {
+      return { success: false, error: 'Nama dan Email wajib diisi.' };
+    }
+
+    const dup = get().systemUsers.find(
+      (u) => u.id !== userId && u.email?.toLowerCase() === cleanEmail.toLowerCase()
+    );
+    if (dup) {
+      return { success: false, error: 'Email sudah digunakan oleh pengguna lain!' };
+    }
+
+    const { data, error } = await supabase
+      .from('system_users')
+      .update({ name: cleanName, email: cleanEmail, role })
+      .eq('id', userId)
+      .select('id, name, email, role, is_active, created_at')
+      .single();
+
+    if (error) {
+      const msg = error.code === '23505'
+        ? 'Email sudah terdaftar di sistem!'
+        : error.message;
+      return { success: false, error: msg };
+    }
+
+    set((state) => ({
+      systemUsers: state.systemUsers.map((u) =>
+        u.id === userId ? { ...u, ...(data || { name: cleanName, email: cleanEmail, role }) } : u
+      ),
+      user: state.user?.id === userId
+        ? { ...state.user, name: cleanName, email: cleanEmail, role }
+        : state.user,
+    }));
+    return { success: true };
+  },
+
+  deleteUser: async (userId) => {
+    const currentUser = get().user;
+    if (currentUser?.id === userId) {
+      return { success: false, error: 'Tidak dapat menghapus akun yang sedang login!' };
+    }
+
+    const { error } = await supabase
+      .from('system_users')
+      .delete()
+      .eq('id', userId);
+
+    if (error) {
+      return { success: false, error: error.message };
+    }
+
+    set((state) => ({
+      systemUsers: state.systemUsers.filter((u) => u.id !== userId),
+    }));
+    return { success: true };
+  },
+
   students: [],
   kpiData: initialKpi,
   isLoading: false,
