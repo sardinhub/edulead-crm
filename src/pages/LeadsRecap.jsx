@@ -48,7 +48,7 @@ export default function LeadsRecap() {
     program: 'AVSEC',
     referral: '',
     referred_by: '',
-    note: 'PENDAFTARAN'
+    note: 'PENDING'
   });
   const [selectedManualStaff, setSelectedManualStaff] = useState('');
   const [staffToClear, setStaffToClear] = useState('all');
@@ -103,7 +103,7 @@ export default function LeadsRecap() {
       setIsManualModalOpen(true);
       const referrer = params.get('referrer');
       if (referrer) {
-        setManualLead(prev => ({...prev, referred_by: referrer, note: 'PENDAFTARAN', referral: user?.name || ''}));
+        setManualLead(prev => ({...prev, referred_by: referrer, note: 'PENDING', referral: user?.name || ''}));
       }
     }
   }, [location.search]);
@@ -137,7 +137,7 @@ export default function LeadsRecap() {
     if (reason === null) return; // Batal diklik
     
     let finalNote = lead.note || '';
-    const isSystemNote = finalNote.toUpperCase().includes('PENDAFTARAN') || finalNote.toUpperCase().includes('PANGKAL');
+    const isSystemNote = finalNote.toUpperCase().includes('PENDAFTARAN') || finalNote.toUpperCase().includes('PANGKAL') || finalNote.toUpperCase().includes('PENDING');
     
     // Ekstrak bagian sistem saja (sebelum ' | ') jika sudah pernah ada alasan sebelumnya
     if (isSystemNote && finalNote.includes(' | ')) {
@@ -504,7 +504,7 @@ export default function LeadsRecap() {
         phone: '',
         school: '',
         program: 'AVSEC',
-        note: 'PENDAFTARAN',
+        note: 'PENDING',
         referral: ''
       });
       setSelectedManualStaff('');
@@ -924,6 +924,7 @@ export default function LeadsRecap() {
               className="px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-600 outline-none focus:ring-2 focus:ring-violet-500/10 min-w-[170px] cursor-pointer"
             >
               <option value="all">Semua Keterangan</option>
+              <option value="PENDING">PENDING</option>
               <option value="PENDAFTARAN">PENDAFTARAN</option>
               <option value="PANGKAL LUNAS">PANGKAL LUNAS</option>
               <option value="PANGKAL 1">PANGKAL 1</option>
