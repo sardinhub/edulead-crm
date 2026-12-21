@@ -52,6 +52,22 @@ export const useStore = create(
     '2026/2027': { ...DEFAULT_STAFF_TARGETS },
   },
 
+  fetchStaffTargets: async () => {
+    const { data, error } = await supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', 'staffTargetsByYear')
+      .maybeSingle();
+    if (!error && data?.value && typeof data.value === 'object') {
+      set((state) => ({
+        staffTargetsByYear: {
+          ...(state.staffTargetsByYear || {}),
+          ...data.value,
+        },
+      }));
+    }
+  },
+
   updateStaffTargets: (year, targetsMap) => {
     const targetYear = year || get().academicYear || DEFAULT_ACADEMIC_YEAR;
     const sanitized = {};
@@ -59,23 +75,41 @@ export const useStore = create(
       const cleanName = name.trim();
       if (cleanName) sanitized[cleanName] = Math.max(0, Number(val) || 0);
     });
-    set((state) => ({
-      staffTargetsByYear: {
-        ...(state.staffTargetsByYear || {}),
-        [targetYear]: sanitized,
-      },
-    }));
+    const nextTargets = {
+      ...(get().staffTargetsByYear || {}),
+      [targetYear]: sanitized,
+    };
+    set({ staffTargetsByYear: nextTargets });
+    supabase
+      .from('app_settings')
+      .upsert({
+        key: 'staffTargetsByYear',
+        value: nextTargets,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'key' })
+      .then(({ error }) => {
+        if (error) console.warn('Sync staffTargetsByYear ke cloud gagal:', error.message);
+      });
     return { success: true };
   },
 
   resetStaffTargets: (year) => {
     const targetYear = year || get().academicYear || DEFAULT_ACADEMIC_YEAR;
-    set((state) => ({
-      staffTargetsByYear: {
-        ...(state.staffTargetsByYear || {}),
-        [targetYear]: { ...DEFAULT_STAFF_TARGETS },
-      },
-    }));
+    const nextTargets = {
+      ...(get().staffTargetsByYear || {}),
+      [targetYear]: { ...DEFAULT_STAFF_TARGETS },
+    };
+    set({ staffTargetsByYear: nextTargets });
+    supabase
+      .from('app_settings')
+      .upsert({
+        key: 'staffTargetsByYear',
+        value: nextTargets,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'key' })
+      .then(({ error }) => {
+        if (error) console.warn('Sync reset staffTargetsByYear ke cloud gagal:', error.message);
+      });
     return { success: true };
   },
 
@@ -382,34 +416,63 @@ export const useStore = create(
 
   syncMonevWithRecap: async (studentData) => {
     const { nama, telepon, asal_sekolah, status_pembayaran } = studentData;
-    
+    const { academicYear } = get();
+
     let updates = null;
-    
+
     // Kondisi 1: Pangkal Lunas (WON)
     if (status_pembayaran === 'Pangkal Full' || status_pembayaran === 'Pendaftaran+Pangkal Full') {
       updates = { status: 'DONE', note: 'PANGKAL LUNAS' };
-    } 
+    }
     // Kondisi 2: DP Pangkal (Convert to DP)
     else if (status_pembayaran === 'DP Pembayaran Pangkal' || status_pembayaran === 'Pendaftaran+DP Pangkal') {
       updates = { note: 'PANGKAL 1' };
+    }
+    // Kondisi 3: Pendaftaran (Baru mendaftar) -> sinkronkan keterangan Rekap Leads menjadi PENDAFTARAN
+    else if (status_pembayaran === 'Baru mendaftar' || status_pembayaran === 'Pendaftaran') {
+      updates = { note: 'PENDAFTARAN' };
     }
 
     // Jika tidak ada status yang cocok untuk disinkron, berhenti
     if (!updates) return;
 
-    // Cari data di leads_recap yang cocok
-    const { data: matchedLeads, error: searchError } = await supabase
+    const cleanName = (nama || '').trim();
+    const cleanPhone = (telepon || '').trim();
+    const cleanSchool = (asal_sekolah || '').trim();
+    if (!cleanName) return;
+
+    // Cari data di leads_recap pada tahun ajaran aktif yang cocok
+    let exactQuery = supabase
       .from('leads_recap')
       .select('id')
-      .ilike('student_name', nama.trim())
-      .eq('phone', telepon.trim())
-      .ilike('school', asal_sekolah.trim());
+      .ilike('student_name', cleanName);
+
+    exactQuery = applyAcademicYearFilter(exactQuery, academicYear);
+    if (cleanPhone) exactQuery = exactQuery.eq('phone', cleanPhone);
+    if (cleanSchool) exactQuery = exactQuery.ilike('school', cleanSchool);
+
+    let { data: matchedLeads, error: searchError } = await exactQuery;
+
+    // Fallback: jika tidak ketemu (mis. beda format spasi/strip nomor HP atau sekolah), cocokkan nama + digit HP
+    if ((!searchError && (!matchedLeads || matchedLeads.length === 0)) && cleanPhone) {
+      let fallbackQuery = supabase
+        .from('leads_recap')
+        .select('id, phone')
+        .ilike('student_name', cleanName);
+      fallbackQuery = applyAcademicYearFilter(fallbackQuery, academicYear);
+      const { data: candidates } = await fallbackQuery;
+      const targetDigits = cleanPhone.replace(/[^0-9]/g, '').replace(/^62/, '0');
+      matchedLeads = (candidates || []).filter((c) => {
+        const cDigits = (c.phone || '').replace(/[^0-9]/g, '').replace(/^62/, '0');
+        return cDigits && cDigits === targetDigits;
+      });
+    }
 
     if (!searchError && matchedLeads && matchedLeads.length > 0) {
       for (const lead of matchedLeads) {
         await get().updateLeadRecapStatus(lead.id, updates);
       }
-      console.log(`✅ Sinkronisasi Berhasil: ${nama} diperbarui ke ${updates.note}`);
+      console.log(`✅ Sinkronisasi Berhasil: ${cleanName} diperbarui ke ${updates.note}`);
     }
   },
 
