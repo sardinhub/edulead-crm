@@ -58,6 +58,12 @@ export default function LeadsRecap() {
   const [editPicValue, setEditPicValue] = useState('');
   const [editPicLoading, setEditPicLoading] = useState(false);
 
+  // --- State untuk Modal Edit Referral ---
+  const [editReferralTarget, setEditReferralTarget] = useState(null);
+  const [editReferralValue, setEditReferralValue] = useState('');
+  const [editReferredByValue, setEditReferredByValue] = useState('');
+  const [editReferralLoading, setEditReferralLoading] = useState(false);
+
   // --- State untuk Modal Kembalikan ke Belum Daftar ---
   const [isRevertModalOpen, setIsRevertModalOpen] = useState(false);
   const [revertStaff, setRevertStaff] = useState('');
@@ -547,11 +553,22 @@ export default function LeadsRecap() {
     }
   };
 
-  const handleEditReferral = async (lead) => {
-    const newReferral = window.prompt(`Edit Referral untuk ${lead.student_name}:\nSaat ini: ${lead.referral || '-'}`, lead.referral || '');
-    if (newReferral !== null && newReferral !== lead.referral) {
-      await updateLeadRecapStatus(lead.id, { referral: newReferral.toUpperCase() });
-    }
+  const handleEditReferral = (lead) => {
+    setEditReferralTarget(lead);
+    setEditReferralValue(lead.referral || '');
+    setEditReferredByValue(lead.referred_by || '');
+  };
+
+  const handleSaveEditReferral = async (e) => {
+    e.preventDefault();
+    if (!editReferralTarget) return;
+    setEditReferralLoading(true);
+    await updateLeadRecapStatus(editReferralTarget.id, {
+      referral: editReferralValue.trim().toUpperCase(),
+      referred_by: editReferredByValue.trim().toUpperCase() || null,
+    });
+    setEditReferralLoading(false);
+    setEditReferralTarget(null);
   };
 
   const handleEditNote = async (lead) => {
@@ -1197,10 +1214,11 @@ export default function LeadsRecap() {
                         <>
                           <button
                             onClick={() => handleEditReferral(lead)}
-                            className="p-2 text-slate-300 hover:text-amber-500 transition-colors bg-white hover:bg-amber-50 rounded-lg shadow-sm"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-amber-600 bg-amber-50 hover:bg-amber-500 hover:text-white rounded-lg shadow-sm text-xs font-bold transition-all"
                             title="Edit Referral"
                           >
-                            <Edit className="w-4 h-4" />
+                            <Edit className="w-3.5 h-3.5" />
+                            <span>Referral</span>
                           </button>
                           <button
                             onClick={() => handleOpenEditPic(lead)}
@@ -2302,6 +2320,94 @@ export default function LeadsRecap() {
                   </button>
                 </div>
               </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ── Modal Edit Referral (Manager) ── */}
+      <AnimatePresence>
+        {editReferralTarget && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden"
+            >
+              <div className="px-6 pt-6 pb-4 border-b border-slate-100 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center">
+                  <Edit className="w-5 h-5 text-amber-600" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900">Edit Referral</h3>
+                  <p className="text-xs text-slate-500 truncate max-w-[240px]">{editReferralTarget.student_name}</p>
+                </div>
+                <button
+                  onClick={() => setEditReferralTarget(null)}
+                  className="ml-auto w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveEditReferral} className="p-6 space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-500 uppercase ml-1">Referral / Sumber Data</label>
+                  <input
+                    type="text"
+                    value={editReferralValue}
+                    onChange={(e) => setEditReferralValue(e.target.value.toUpperCase())}
+                    placeholder="Contoh: SALMA, UMUM, dll."
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
+                  />
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {['UMUM', ...marketingStaff.filter(s => s.is_active).map(s => s.name.toUpperCase())].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setEditReferralValue(preset)}
+                        className={cn(
+                          'px-2 py-1 rounded-lg text-[10px] font-bold border transition-all',
+                          editReferralValue.trim().toUpperCase() === preset
+                            ? 'bg-amber-500 text-white border-amber-500'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-amber-50 hover:border-amber-200'
+                        )}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-500 uppercase ml-1">Direkomendasikan Oleh (Opsional)</label>
+                  <input
+                    type="text"
+                    value={editReferredByValue}
+                    onChange={(e) => setEditReferredByValue(e.target.value.toUpperCase())}
+                    placeholder="Nama siswa/alumni perekomendasi"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
+                  />
+                </div>
+
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditReferralTarget(null)}
+                    className="flex-1 py-3 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-all"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={editReferralLoading}
+                    className="flex-[2] py-3 text-sm font-bold text-white bg-amber-500 hover:bg-amber-600 rounded-xl transition-all disabled:opacity-50 shadow-sm shadow-amber-200"
+                  >
+                    {editReferralLoading ? 'Menyimpan...' : 'Simpan Referral'}
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </div>
         )}
