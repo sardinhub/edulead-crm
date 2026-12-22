@@ -5,7 +5,7 @@ import {
   FileSpreadsheet, Download, Search, Trash2, 
   Phone, MessageCircle, Filter, X, Upload, CheckCircle2, AlertCircle,
   Users, UserPlus, Clock, ExternalLink, UserCheck, Send, Square, CheckSquare,
-  Radio, Zap, AlertTriangle, ArrowRightCircle, ChevronRight, FileText, Edit
+  Radio, Zap, AlertTriangle, ArrowRightCircle, ChevronRight, FileText, Edit, GraduationCap
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useStore, resolveAchOwner, calculateTotalACH } from '../store/useStore';
@@ -1112,21 +1112,24 @@ export default function LeadsRecap() {
                       </button>
                     </div>
                   </td>
-                  <td className="px-6 py-4">
+                  <td className="px-6 py-4 min-w-[210px]">
                     <div className="flex flex-col gap-1.5">
                       <button 
                         onClick={() => handleWhatsApp(lead.phone)}
                         disabled={isLunas}
                         className={cn(
-                          "flex items-center gap-2 font-bold text-xs transition-colors",
-                          isLunas ? "text-slate-400" : "text-emerald-600 hover:text-emerald-700"
+                          "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold text-xs whitespace-nowrap w-fit border transition-all",
+                          isLunas
+                            ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
+                            : "bg-emerald-50 text-emerald-700 border-emerald-200/70 hover:bg-emerald-100 hover:border-emerald-300"
                         )}
                       >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        {lead.phone}
+                        <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span className="tabular-nums">{lead.phone || '—'}</span>
                       </button>
-                      <p className="text-[11px] text-slate-400 italic flex items-center gap-1">
-                        <Clock className="w-3 h-3" /> {lead.school || '—'}
+                      <p className="text-[11px] font-medium text-slate-500 flex items-center gap-1.5 pl-0.5 leading-snug">
+                        <GraduationCap className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span>{lead.school || '—'}</span>
                       </p>
                     </div>
                   </td>
