@@ -33,6 +33,43 @@ export function getMonthlyTargetForStaff(targetsMap, staffName) {
   return key ? Number(map[key]) || 0 : 3;
 }
 
+/**
+ * Menentukan pemilik Pencapaian (ACH) dari sebuah lead.
+ * Jika lead sudah PANGKAL LUNAS dan kolom referral adalah nama salah satu staff tim
+ * (baik staff_name === referral maupun lintas-PIC ketika menjadi referral staff lain),
+ * maka dihitung sebagai ACH milik pemilik referral tersebut.
+ */
+export function resolveAchOwner(lead, marketingStaff = []) {
+  if (!lead?.note?.toUpperCase().includes('PANGKAL LUNAS')) return null;
+  const refUpper = (lead.referral || '').trim().toUpperCase();
+  if (!refUpper) return null;
+
+  const matchedStaff = (marketingStaff || []).find(
+    (s) => s.name && s.name.trim().toUpperCase() === refUpper
+  );
+  if (matchedStaff) return matchedStaff.name;
+
+  // Fallback jika marketingStaff belum dimuat: tetap cocokkan jika staff_name === referral
+  if (lead.staff_name && lead.staff_name.trim().toUpperCase() === refUpper) {
+    return lead.staff_name.trim();
+  }
+  return null;
+}
+
+export function calculateTotalACH(leads = [], marketingStaff = []) {
+  return (leads || []).filter((l) => resolveAchOwner(l, marketingStaff) !== null).length;
+}
+
+export function calculateTeamACH(leads = [], marketingStaff = []) {
+  return (leads || []).reduce((acc, lead) => {
+    const owner = resolveAchOwner(lead, marketingStaff);
+    if (owner) {
+      acc[owner] = (acc[owner] || 0) + 1;
+    }
+    return acc;
+  }, {});
+}
+
 function applyAcademicYearFilter(query, academicYear) {
   const year = academicYear || DEFAULT_ACADEMIC_YEAR;
   if (year === DEFAULT_ACADEMIC_YEAR) {
@@ -966,6 +1003,28 @@ export const useStore = create(
 
   // ─── Leads Recap ───────────────────────────────────────────────────
   leadsRecap: [],
+  myReferralAchCount: 0,
+
+  fetchMyReferralAchCount: async () => {
+    const { user, academicYear } = get();
+    if (!user?.name) return;
+
+    let query = supabase
+      .from('leads_recap')
+      .select('id, note, referral')
+      .ilike('referral', user.name.trim());
+    query = applyAcademicYearFilter(query, academicYear);
+
+    const { data, error } = await query;
+    if (!error && data) {
+      const count = data.filter(
+        (l) =>
+          l.note?.toUpperCase().includes('PANGKAL LUNAS') &&
+          l.referral?.trim().toUpperCase() === user.name.trim().toUpperCase()
+      ).length;
+      set({ myReferralAchCount: count });
+    }
+  },
   
   fetchLeadsRecap: async () => {
     const { user, academicYear } = get();
@@ -983,6 +1042,7 @@ export const useStore = create(
 
     if (!isPrivileged) {
       query = query.eq('staff_name', user.name);
+      get().fetchMyReferralAchCount();
     }
 
     const { data, error } = await query;

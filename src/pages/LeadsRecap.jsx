@@ -8,7 +8,7 @@ import {
   Radio, Zap, AlertTriangle, ArrowRightCircle, ChevronRight, FileText, Edit
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { useStore } from '../store/useStore';
+import { useStore, resolveAchOwner, calculateTotalACH } from '../store/useStore';
 import ReceiptModal from '../components/ReceiptModal';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -28,7 +28,7 @@ export default function LeadsRecap() {
     deleteUnregisteredStudent, deleteAllUnregisteredStudents,
     convertUnregisteredToLead, convertAllUnregisteredToLeads,
     updateUnregisteredStudentNotes, updateUnregisteredStudentName,
-    revertLeadsToUnregistered
+    revertLeadsToUnregistered, myReferralAchCount
   } = useStore();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -100,7 +100,7 @@ export default function LeadsRecap() {
   useEffect(() => {
     fetchLeadsRecap();
     fetchUnregisteredStudents();
-    if (isManager) fetchMarketingStaff();
+    fetchMarketingStaff();
   }, [user]);
 
   useEffect(() => {
@@ -763,11 +763,36 @@ export default function LeadsRecap() {
   // Calculate Stats
   const stats = {
     total: filteredLeads.length,
-    pencapaian: filteredLeads.filter(l => 
-      l.staff_name && l.referral && 
-      l.staff_name.trim().toUpperCase() === l.referral.trim().toUpperCase() &&
-      l.note?.toUpperCase().includes('PANGKAL LUNAS')
-    ).length,
+    pencapaian: (() => {
+      const isPrivileged = isManager || user?.email === 'ayu@gmail.com';
+      if (!isPrivileged) {
+        return myReferralAchCount;
+      }
+      if (filterStaff !== 'all') {
+        const term = searchTerm.toLowerCase();
+        return leadsRecap.filter((l) => {
+          const currentStatus = l.status || 'Belum Dihubungi';
+          const matchesSearch =
+            l.student_name?.toLowerCase().includes(term) ||
+            l.school?.toLowerCase().includes(term) ||
+            currentStatus.toLowerCase().includes(term);
+          const matchesStatus = filterStatus === 'all' || (() => {
+            if (filterStatus === 'DONE') return l.note?.toUpperCase()?.includes('PANGKAL LUNAS');
+            if (filterStatus === 'Belum Dihubungi') return !l.status || l.status === 'Belum Dihubungi';
+            return l.status === filterStatus;
+          })();
+          const matchesNote = filterNote === 'all' || (l.note?.toUpperCase() || '').includes(filterNote);
+          const owner = resolveAchOwner(l, marketingStaff);
+          return (
+            matchesSearch &&
+            matchesStatus &&
+            matchesNote &&
+            owner?.trim().toUpperCase() === filterStaff.trim().toUpperCase()
+          );
+        }).length;
+      }
+      return calculateTotalACH(filteredLeads, marketingStaff);
+    })(),
     pendaftaran: filteredLeads.filter(l => l.note?.toUpperCase().includes('PENDAFTARAN')).length,
     lunas: filteredLeads.filter(l => l.note?.toUpperCase().includes('PANGKAL LUNAS')).length,
     pangkal1: filteredLeads.filter(l => l.note?.toUpperCase().includes('PANGKAL 1')).length,

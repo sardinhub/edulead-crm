@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TrendingUp, Users, Clock, Phone, CheckCircle2, Plane, XCircle, ChevronDown, X, MessageCircle, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useStore, getStaffTargetsMap, getMonthlyTargetForStaff } from '../store/useStore';
+import { useStore, getStaffTargetsMap, getMonthlyTargetForStaff, calculateTotalACH, calculateTeamACH } from '../store/useStore';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -154,6 +154,7 @@ const TargetWidget = ({ current, target, userName, monthlyCount, monthlyTarget, 
 export default function Dashboard() {
   const { 
     user, students, leadsRecap, fetchLeadsRecap, fetchStudents, logActivity,
+    marketingStaff, fetchMarketingStaff, myReferralAchCount,
     academicYear, staffTargetsByYear,
   } = useStore();
   const activeTargetsMap = getStaffTargetsMap(staffTargetsByYear, academicYear);
@@ -165,6 +166,7 @@ export default function Dashboard() {
   React.useEffect(() => {
     fetchLeadsRecap();
     fetchStudents();
+    fetchMarketingStaff();
   }, []);
 
   // Leads yang sudah PANGKAL LUNAS
@@ -203,14 +205,10 @@ export default function Dashboard() {
 
   const totalLeadsMarketing = pipelineStats.pendaftaran + pipelineStats.dpPangkal + pipelineStats.pangkalLunas;
   
-  // Perhitungan Pencapaian (ACH) - Harus SAMA dengan di LeadsRecap.jsx
-  const calculateACH = (leads) => leads.filter(l => 
-    l.staff_name && l.referral && 
-    l.staff_name.trim().toUpperCase() === l.referral.trim().toUpperCase() &&
-    l.note?.toUpperCase().includes('PANGKAL LUNAS')
-  ).length;
-
-  const totalACH = calculateACH(leadsRecap);
+  // Perhitungan Pencapaian (ACH) - Menggunakan helper terpusat (termasuk lintas-PIC jika menjadi referral staff lain)
+  const totalACH = user?.role === 'Manager' || user?.email === 'ayu@gmail.com'
+    ? calculateTotalACH(leadsRecap, marketingStaff)
+    : myReferralAchCount;
 
   const conversionRateMarketing = totalLeadsMarketing > 0 
     ? ((pipelineStats.pangkalLunas / totalLeadsMarketing) * 100).toFixed(1) 
@@ -219,7 +217,7 @@ export default function Dashboard() {
   const pendingFollowUps = leadsRecap.filter(l => l.status === 'Belum Dihubungi' || !l.status).length;
 
   // ── All-time ACH (target keseluruhan = 15) ──
-  const myLunasCount = user?.role === 'Manager' ? 0 : calculateACH(leadsRecap);
+  const myLunasCount = user?.role === 'Manager' ? 0 : myReferralAchCount;
 
   // ── Pencapaian bulan berjalan (filter berdasarkan students tanggal_daftar/created_at bulan & tahun sekarang) ──
   const monthName = targetDate.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
@@ -270,15 +268,10 @@ export default function Dashboard() {
   const myMonthlyCount = myMonthlyData.count;
 
   // ── Untuk Manager: Ringkasan Tim ──
-  // all-time ACH
-  const teamAchievements = user?.role === 'Manager' ? leadsRecap.reduce((acc, lead) => {
-    if (lead.staff_name && lead.referral &&
-        lead.staff_name.trim().toUpperCase() === lead.referral.trim().toUpperCase() &&
-        lead.note?.toUpperCase().includes('PANGKAL LUNAS')) {
-      acc[lead.staff_name] = (acc[lead.staff_name] || 0) + 1;
-    }
-    return acc;
-  }, {}) : {};
+  // all-time ACH (termasuk jika staff utama menjadi referral dari PIC staff lain)
+  const teamAchievements = user?.role === 'Manager'
+    ? calculateTeamACH(leadsRecap, marketingStaff)
+    : {};
 
   // monthly per staff
   const teamMonthlyAch = user?.role === 'Manager'

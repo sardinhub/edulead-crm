@@ -1,7 +1,7 @@
 import React, { useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Award, TrendingUp, Users, Calendar, Map, PieChart, Star, Medal, Trophy } from 'lucide-react';
-import { useStore } from '../store/useStore';
+import { useStore, calculateTeamACH } from '../store/useStore';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -20,23 +20,14 @@ export default function Leaderboard() {
     fetchMarketingStaff();
   }, []);
 
-  // 1. Leaderboard Data (Berdasarkan ACH - Pangkal Lunas)
+  // 1. Leaderboard Data (Berdasarkan ACH - Pangkal Lunas, termasuk lintas-PIC jika menjadi referral staff lain)
   const leaderboardData = useMemo(() => {
-    const stats = {};
-    leadsRecap.forEach(l => {
-      const isACH = l.staff_name && l.referral && 
-                    l.staff_name.trim().toUpperCase() === l.referral.trim().toUpperCase() &&
-                    l.note?.toUpperCase().includes('PANGKAL LUNAS');
-      
-      if (isACH) {
-        stats[l.staff_name] = (stats[l.staff_name] || 0) + 1;
-      }
-    });
+    const stats = calculateTeamACH(leadsRecap, marketingStaff);
 
     return Object.entries(stats)
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count);
-  }, [leadsRecap]);
+  }, [leadsRecap, marketingStaff]);
 
   // 2. Tren Pendaftaran Bulanan (6 Bulan Terakhir)
   const monthlyTrends = useMemo(() => {
