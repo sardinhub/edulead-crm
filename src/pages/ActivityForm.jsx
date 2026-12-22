@@ -5,7 +5,7 @@ import {
   CheckCircle2, Zap, Sunrise,
   Loader2, CheckCheck, ChevronDown,
   Radio, Phone, MessageSquare, Users2, Plus, Trash2,
-  MapPin
+  MapPin, Video
 } from 'lucide-react';
 import { useStore } from '../store/useStore';
 
@@ -40,6 +40,13 @@ const FOLLOW_UP_METHODS = [
     icon: Users2,
     color: 'amber',
     description: 'Pertemuan tatap muka',
+  },
+  {
+    key: 'zoom',
+    label: 'Zoom/Video Call',
+    icon: Video,
+    color: 'indigo',
+    description: 'Follow up tatap muka daring via Zoom / Video Call',
   },
 ];
 
@@ -88,6 +95,7 @@ const initialMethodData = {
   broadcast: { total_sent: '', total_responded: '', content: '', respondents: [] },
   telepon: { total_called: '', total_responded: '', respondents: [] },
   whatsapp: { total_contacted: '', total_responded: '', content: '', respondents: [] },
+  zoom: { total_called: '', total_responded: '', respondents: [] },
   bertemu: {
     meetings: [{ name: '', phone: '', location: '' }],
   },
@@ -125,6 +133,10 @@ function calcTotals(methods, methodData) {
   if (methods.includes('whatsapp')) {
     totalFollowedUp += parseInt(methodData.whatsapp.total_contacted) || 0;
     totalResponded += parseInt(methodData.whatsapp.total_responded) || 0;
+  }
+  if (methods.includes('zoom')) {
+    totalFollowedUp += parseInt(methodData.zoom?.total_called) || 0;
+    totalResponded += parseInt(methodData.zoom?.total_responded) || 0;
   }
   if (methods.includes('bertemu')) {
     const meetCount = (methodData.bertemu.meetings || []).filter(m => m.name || m.phone).length;
@@ -195,11 +207,12 @@ export default function ActivityForm() {
            e[`${method}_content`] = `Isi ${method === 'broadcast' ? 'Broadcast' : 'WhatsApp'} wajib diisi`;
         }
       }
-      if (['broadcast', 'telepon', 'whatsapp'].includes(method)) {
+      if (['broadcast', 'telepon', 'whatsapp', 'zoom'].includes(method)) {
         let contacted = 0;
         if (method === 'broadcast') contacted = Number(form.method_data.broadcast.total_sent) || 0;
         if (method === 'telepon') contacted = Number(form.method_data.telepon.total_called) || 0;
         if (method === 'whatsapp') contacted = Number(form.method_data.whatsapp.total_contacted) || 0;
+        if (method === 'zoom') contacted = Number(form.method_data.zoom.total_called) || 0;
         
         const responded = Number(form.method_data[method].total_responded) || 0;
         
@@ -267,6 +280,7 @@ export default function ActivityForm() {
       if (methodKey === 'broadcast') contacted = parseInt(newMethodData.broadcast.total_sent, 10) || 0;
       if (methodKey === 'telepon') contacted = parseInt(newMethodData.telepon.total_called, 10) || 0;
       if (methodKey === 'whatsapp') contacted = parseInt(newMethodData.whatsapp.total_contacted, 10) || 0;
+      if (methodKey === 'zoom') contacted = parseInt(newMethodData.zoom.total_called, 10) || 0;
       
       let responded = parseInt(newMethodData[methodKey].total_responded, 10) || 0;
 
@@ -403,6 +417,9 @@ export default function ActivityForm() {
     if (methods.includes('whatsapp')) {
       parts.push(`[WhatsApp] Dihubungi: ${methodData.whatsapp.total_contacted || 0}, Merespon: ${methodData.whatsapp.total_responded || 0}\nIsi WhatsApp: ${methodData.whatsapp.content || '-'}`);
     }
+    if (methods.includes('zoom')) {
+      parts.push(`[Zoom/Video Call] Dihubungi: ${methodData.zoom.total_called || 0}, Merespon: ${methodData.zoom.total_responded || 0}`);
+    }
     if (methods.includes('bertemu')) {
       const meetings = methodData.bertemu.meetings || [];
       const names = meetings.filter(m => m.name).map(m => `${m.name} (${m.location})`).join(', ');
@@ -419,7 +436,7 @@ export default function ActivityForm() {
         if (m.name) details.push({ name: m.name, phone: m.phone, school: m.location, konversi: [], note: '' });
       });
     }
-    ['broadcast', 'telepon', 'whatsapp'].forEach(method => {
+    ['broadcast', 'telepon', 'whatsapp', 'zoom'].forEach(method => {
       if (methods.includes(method)) {
         (methodData[method].respondents || []).forEach(r => {
           if (r.name) details.push({ name: r.name, phone: r.phone, school: r.school, konversi: [], note: r.response });
@@ -652,7 +669,7 @@ export default function ActivityForm() {
               </div>
 
               {/* Checkbox Grid */}
-              <div className="grid grid-cols-2 gap-3 mb-5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-5">
                 {FOLLOW_UP_METHODS.map(method => {
                   const Icon = method.icon;
                   const colors = colorMap[method.color];
@@ -934,6 +951,83 @@ export default function ActivityForm() {
                                 <div>
                                   <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Isi Respon <span className="text-red-400">*</span></label>
                                   <input type="text" value={r.response} onChange={e => handleRespondentChange('whatsapp', idx, 'response', e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 outline-none transition-all" />
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+
+                  {/* Zoom/Video Call */}
+                  {form.follow_up_methods.includes('zoom') && (
+                    <motion.div
+                      key="zoom"
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10 }}
+                      className="rounded-xl border-2 border-indigo-200 bg-indigo-50/40 p-4"
+                    >
+                      <div className="flex items-center gap-2 mb-3">
+                        <Video className="w-4 h-4 text-indigo-600" />
+                        <span className="text-xs font-bold text-indigo-700 uppercase tracking-wide">Zoom / Video Call</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 mb-3">
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1.5">Jumlah Leads Zoom/VC</label>
+                          <input
+                            type="number" min="0"
+                            value={form.method_data.zoom.total_called}
+                            onChange={e => handleMethodDataChange('zoom', 'total_called', e.target.value)}
+                            placeholder="0"
+                            className="w-full px-3 py-2.5 rounded-xl border border-indigo-200 bg-white text-slate-800 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1.5">Jumlah yang Merespon</label>
+                          <input
+                            type="number" min="0"
+                            value={form.method_data.zoom.total_responded}
+                            onChange={e => handleMethodDataChange('zoom', 'total_responded', e.target.value)}
+                            placeholder="0"
+                            className="w-full px-3 py-2.5 rounded-xl border border-indigo-200 bg-white text-slate-800 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                          />
+                        </div>
+                      </div>
+
+                      {errors.zoom_responded && (
+                        <p className="mb-2 text-xs text-red-600">⚠ {errors.zoom_responded}</p>
+                      )}
+
+                      {errors.zoom_respondents && (
+                        <p className="mb-2 text-xs text-red-600">⚠ {errors.zoom_respondents}</p>
+                      )}
+
+                      {form.method_data.zoom.respondents.length > 0 && (
+                        <div className="space-y-3 mt-4 border-t border-indigo-200 pt-3">
+                          <p className="text-[10px] font-bold text-indigo-700 uppercase">Data Responden</p>
+                          {form.method_data.zoom.respondents.map((r, idx) => (
+                            <div key={idx} className="bg-white rounded-xl border border-indigo-200 p-3 space-y-2">
+                              <span className="text-[10px] font-black text-indigo-600 uppercase mb-1 block">Responden #{idx + 1}</span>
+                              <div className="grid grid-cols-2 gap-2">
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Nama <span className="text-red-400">*</span></label>
+                                  <input type="text" value={r.name} onChange={e => handleRespondentChange('zoom', idx, 'name', e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all" />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">No. HP <span className="text-red-400">*</span></label>
+                                  <input type="tel" value={r.phone} onChange={e => handleRespondentChange('zoom', idx, 'phone', e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all" />
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-2 gap-2 mt-2">
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Asal Sekolah <span className="text-red-400">*</span></label>
+                                  <input type="text" value={r.school} onChange={e => handleRespondentChange('zoom', idx, 'school', e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all" />
+                                </div>
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Isi Respon <span className="text-red-400">*</span></label>
+                                  <input type="text" value={r.response} onChange={e => handleRespondentChange('zoom', idx, 'response', e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all" />
                                 </div>
                               </div>
                             </div>

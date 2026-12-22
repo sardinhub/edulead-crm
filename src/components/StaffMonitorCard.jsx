@@ -4,7 +4,7 @@ import {
   TrendingUp, TrendingDown, Users, MessageSquare, CheckCircle2,
   Lightbulb, Calendar, BarChart2, Radio, Phone, MessageCircle,
   Users2, ChevronDown, ChevronUp, FileText, Zap, Sunrise,
-  Target, Activity, Clock, Flame, Trophy, Star
+  Target, Activity, Clock, Flame, Trophy, Star, Video
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -121,7 +121,7 @@ const suggestionIcons = {
 /** Parse ringkasan metode dari response_notes */
 function parseMethodSummary(response_notes) {
   if (!response_notes) return null;
-  const result = { broadcast: null, telepon: null, whatsapp: null, bertemu: null };
+  const result = { broadcast: null, telepon: null, whatsapp: null, zoom: null, bertemu: null };
 
   const broadcastMatch = response_notes.match(/\[Broadcast\] Terkirim: (\d+), Merespon: (\d+)/);
   if (broadcastMatch) result.broadcast = { sent: parseInt(broadcastMatch[1]), responded: parseInt(broadcastMatch[2]) };
@@ -131,6 +131,9 @@ function parseMethodSummary(response_notes) {
 
   const waMatch = response_notes.match(/\[WhatsApp\] Dihubungi: (\d+), Merespon: (\d+)/);
   if (waMatch) result.whatsapp = { contacted: parseInt(waMatch[1]), responded: parseInt(waMatch[2]) };
+
+  const zoomMatch = response_notes.match(/\[Zoom\/Video Call\] Dihubungi: (\d+), Merespon: (\d+)/);
+  if (zoomMatch) result.zoom = { called: parseInt(zoomMatch[1]), responded: parseInt(zoomMatch[2]) };
 
   const bertemuMatch = response_notes.match(/\[Bertemu Langsung\] (.+)/);
   if (bertemuMatch) result.bertemu = { detail: bertemuMatch[1] };
@@ -144,6 +147,7 @@ function calcMethodBreakdown(reports) {
     broadcast: { sent: 0, responded: 0, count: 0 },
     telepon: { called: 0, responded: 0, count: 0 },
     whatsapp: { contacted: 0, responded: 0, count: 0 },
+    zoom: { called: 0, responded: 0, count: 0 },
     bertemu: { meetings: 0, count: 0 },
   };
   for (const r of reports) {
@@ -152,6 +156,7 @@ function calcMethodBreakdown(reports) {
     if (m.broadcast) { totals.broadcast.sent += m.broadcast.sent; totals.broadcast.responded += m.broadcast.responded; totals.broadcast.count++; }
     if (m.telepon) { totals.telepon.called += m.telepon.called; totals.telepon.responded += m.telepon.responded; totals.telepon.count++; }
     if (m.whatsapp) { totals.whatsapp.contacted += m.whatsapp.contacted; totals.whatsapp.responded += m.whatsapp.responded; totals.whatsapp.count++; }
+    if (m.zoom) { totals.zoom.called += m.zoom.called; totals.zoom.responded += m.zoom.responded; totals.zoom.count++; }
     if (m.bertemu) { totals.bertemu.meetings += (r.responded_leads_details?.length || 0); totals.bertemu.count++; }
   }
   return totals;
@@ -557,6 +562,16 @@ export default function StaffMonitorCard({ staff, reports, index }) {
               <span className="text-xs font-bold text-emerald-700">{methodBreakdown.whatsapp.responded} respon</span>
             </div>
           )}
+          {/* Zoom/Video Call */}
+          {methodBreakdown.zoom.count > 0 && (
+            <div className="flex items-center gap-2 p-2 bg-indigo-50 rounded-lg border border-indigo-100">
+              <Video className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
+              <span className="text-xs text-indigo-700 font-medium flex-1">Zoom/Video Call</span>
+              <span className="text-xs font-bold text-indigo-800">{methodBreakdown.zoom.called} dihubungi</span>
+              <span className="text-[10px] text-indigo-500 mx-1">→</span>
+              <span className="text-xs font-bold text-emerald-700">{methodBreakdown.zoom.responded} respon</span>
+            </div>
+          )}
           {/* Bertemu */}
           {methodBreakdown.bertemu.count > 0 && (
             <div className="flex items-center gap-2 p-2 bg-amber-50 rounded-lg border border-amber-100">
@@ -567,7 +582,7 @@ export default function StaffMonitorCard({ staff, reports, index }) {
           )}
           {/* Jika belum ada data metode baru */}
           {methodBreakdown.broadcast.count === 0 && methodBreakdown.telepon.count === 0 &&
-           methodBreakdown.whatsapp.count === 0 && methodBreakdown.bertemu.count === 0 && (
+           methodBreakdown.whatsapp.count === 0 && methodBreakdown.zoom.count === 0 && methodBreakdown.bertemu.count === 0 && (
             <p className="text-xs text-slate-400 text-center py-1">Belum ada data metode follow up terbaru</p>
           )}
         </div>
