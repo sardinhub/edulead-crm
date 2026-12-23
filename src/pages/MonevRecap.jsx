@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { FileSearch, Search, Download, Filter, User, Printer, FileText } from 'lucide-react';
+import { FileSearch, Search, Download, Filter, User, Printer, FileText, Trash2 } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import ReceiptModal from '../components/ReceiptModal';
 import { clsx } from 'clsx';
@@ -11,10 +11,11 @@ function cn(...inputs) {
 }
 
 export default function MonevRecap() {
-  const { students, fetchStudents, marketingStaff, fetchMarketingStaff, user } = useStore();
+  const { students, fetchStudents, deleteStudent, marketingStaff, fetchMarketingStaff, user } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStaff, setFilterStaff] = useState('all');
   const [receiptStudent, setReceiptStudent] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
 
   useEffect(() => {
     fetchStudents();
@@ -79,6 +80,16 @@ export default function MonevRecap() {
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleDelete = async (item) => {
+    if (!window.confirm(`⚠️ Hapus data monev "${item.nama}" secara permanen?`)) return;
+    setDeletingId(item.id);
+    const res = await deleteStudent(item.id);
+    setDeletingId(null);
+    if (!res?.success) {
+      alert('❌ Gagal menghapus: ' + (res?.error || 'Coba lagi.'));
+    }
   };
 
   return (
@@ -152,7 +163,7 @@ export default function MonevRecap() {
                 <th className="px-6 py-5 font-black text-slate-400 text-[10px] uppercase tracking-wider">PIC Staff</th>
                 <th className="px-6 py-5 font-black text-slate-400 text-[10px] uppercase tracking-wider">Catatan Progres</th>
                 <th className="px-6 py-5 font-black text-slate-400 text-[10px] uppercase tracking-wider">Tanggal</th>
-                {isManager && <th className="px-6 py-5 font-black text-slate-400 text-[10px] uppercase tracking-wider text-center">Aksi</th>}
+                {isManager && <th className="px-6 py-5 font-black text-slate-400 text-[10px] uppercase tracking-wider text-center print:hidden">Aksi</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
@@ -197,15 +208,26 @@ export default function MonevRecap() {
                     <span className="text-[10px] font-bold text-slate-400">{item.tanggal_daftar || item.created_at?.split('T')[0]}</span>
                   </td>
                   {isManager && (
-                  <td className="px-6 py-5 text-center">
-                    <button
-                      onClick={() => setReceiptStudent(item)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-600 rounded-lg text-[10px] font-bold hover:bg-indigo-100 hover:scale-105 active:scale-95 transition-all ring-1 ring-indigo-100"
-                      title="Cetak Kwitansi"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      Kwitansi
-                    </button>
+                  <td className="px-6 py-5 text-center print:hidden">
+                    <div className="inline-flex items-center justify-center gap-1.5">
+                      <button
+                        onClick={() => setReceiptStudent(item)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-600 rounded-lg text-[10px] font-bold hover:bg-indigo-100 hover:scale-105 active:scale-95 transition-all ring-1 ring-indigo-100"
+                        title="Cetak Kwitansi"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        Kwitansi
+                      </button>
+                      <button
+                        onClick={() => handleDelete(item)}
+                        disabled={deletingId === item.id}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-red-50 text-red-600 rounded-lg text-[10px] font-bold hover:bg-red-600 hover:text-white hover:scale-105 active:scale-95 transition-all ring-1 ring-red-100 disabled:opacity-50"
+                        title="Hapus Data Monev"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Hapus
+                      </button>
+                    </div>
                   </td>
                   )}
                 </tr>
