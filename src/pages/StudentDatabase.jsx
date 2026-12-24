@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, ClipboardEdit, CheckCircle2, Edit, Trash2, Save, XCircle, Search, Check, MessageCircle } from 'lucide-react';
 import { useStore } from '../store/useStore';
+import { formatRibuan, parseRibuan } from '../lib/formatNumber';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -294,10 +295,11 @@ export default function StudentDatabase() {
                 <span className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400 font-black">Rp</span>
                 <input 
                   required 
-                  type="number" 
+                  type="text"
+                  inputMode="numeric"
                   placeholder="0" 
-                  value={formData.nominal_pembayaran} 
-                  onChange={e => setFormData({...formData, nominal_pembayaran: e.target.value})} 
+                  value={formatRibuan(formData.nominal_pembayaran)} 
+                  onChange={e => setFormData({...formData, nominal_pembayaran: parseRibuan(e.target.value)})} 
                   className="w-full pl-14 pr-5 py-4 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:bg-white focus:ring-8 focus:ring-indigo-500/5 focus:border-indigo-500 outline-none transition-all font-black text-xl text-indigo-600" 
                 />
               </div>

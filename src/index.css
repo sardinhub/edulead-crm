@@ -6,6 +6,17 @@
   body {
     @apply bg-slate-50 text-slate-800 antialiased;
   }
+
+  /* Hilangkan tanda panah atas dan bawah pada seluruh input number */
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
 }
 
 /* Custom Kanban styles to ensure smooth scrolling and dragging visual */

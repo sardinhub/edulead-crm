@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { User, MessageSquareText, Shield, Loader2, Eye, EyeOff, Target, RotateCcw, Save, CloudOff, Cloud, Download, Upload } from 'lucide-react';
 import { useStore, getStaffTargetsMap, getMonthlyTargetForStaff } from '../store/useStore';
 import { isUsingLocalFallback, getSupabaseHost, exportLocalDatabase, importLocalDatabase, uploadLocalDatabaseToCloud } from '../lib/supabase';
+import { formatRibuan, parseRibuan } from '../lib/formatNumber';
 
 export default function Settings() {
   const {
@@ -378,15 +379,14 @@ export default function Settings() {
                     </div>
                     <div className="flex items-center gap-1.5 flex-shrink-0">
                       <input
-                        type="number"
-                        min="0"
-                        max="999"
-                        value={targetVal}
+                        type="text"
+                        inputMode="numeric"
+                        value={formatRibuan(targetVal)}
                         onChange={(e) => {
-                          const val = e.target.value;
+                          const val = parseRibuan(e.target.value);
                           setTargetInputs((prev) => ({
                             ...prev,
-                            [staffName]: val === '' ? '' : Math.max(0, parseInt(val, 10) || 0),
+                            [staffName]: val === '' ? '' : Math.min(999, Math.max(0, parseInt(val, 10) || 0)),
                           }));
                         }}
                         className="w-20 px-3 py-2 rounded-lg border border-slate-200 bg-white text-center text-sm font-black text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Printer, Download, Image } from 'lucide-react';
 import html2canvas from 'html2canvas';
+import { formatRibuan, parseRibuan } from '../lib/formatNumber';
 
 // Fungsi konversi angka ke terbilang Bahasa Indonesia
 function angkaTerbilang(angka) {
@@ -153,11 +154,11 @@ export default function ReceiptModal({ student, onClose, picStaff }) {
                     </div>
                     <div>
                         <label className="text-[10px] font-bold text-slate-500 uppercase">Uang Sebanyak (Rp)</label>
-                        <input type="number" value={form.uangSebanyak} onChange={e => setForm({ ...form, uangSebanyak: e.target.value })} className="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-200" placeholder="6650000" />
+                        <input type="text" inputMode="numeric" value={formatRibuan(form.uangSebanyak)} onChange={e => setForm({ ...form, uangSebanyak: parseRibuan(e.target.value) })} className="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-200" placeholder="6.650.000" />
                     </div>
                     <div>
                         <label className="text-[10px] font-bold text-slate-500 uppercase">Total Biaya</label>
-                        <input type="number" value={form.totalBiaya} onChange={e => setForm({ ...form, totalBiaya: e.target.value })} className="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-200" placeholder="15000000" />
+                        <input type="text" inputMode="numeric" value={formatRibuan(form.totalBiaya)} onChange={e => setForm({ ...form, totalBiaya: parseRibuan(e.target.value) })} className="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-200" placeholder="15.000.000" />
                     </div>
                     <div>
                         <label className="text-[10px] font-bold text-slate-500 uppercase">Untuk Pembayaran</label>

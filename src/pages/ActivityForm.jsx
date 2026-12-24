@@ -8,6 +8,7 @@ import {
   MapPin, Video
 } from 'lucide-react';
 import { useStore } from '../store/useStore';
+import { formatRibuan, parseRibuan } from '../lib/formatNumber';
 
 const today = () => new Date().toISOString().split('T')[0];
 
@@ -604,10 +605,10 @@ export default function ActivityForm() {
               </div>
               <input
                 id="leads_converted"
-                type="number"
-                min="0"
-                value={form.leads_converted}
-                onChange={e => handleChange('leads_converted', e.target.value)}
+                type="text"
+                inputMode="numeric"
+                value={formatRibuan(form.leads_converted)}
+                onChange={e => handleChange('leads_converted', parseRibuan(e.target.value))}
                 placeholder="0"
                 className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 text-2xl font-bold focus:outline-none focus:ring-2 transition-all focus:border-violet-500 focus:ring-violet-500/20"
               />
@@ -722,9 +723,9 @@ export default function ActivityForm() {
                         <div>
                           <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1.5">Jumlah Leads Dibroadcast</label>
                           <input
-                            type="number" min="0"
-                            value={form.method_data.broadcast.total_sent}
-                            onChange={e => handleMethodDataChange('broadcast', 'total_sent', e.target.value)}
+                            type="text" inputMode="numeric"
+                            value={formatRibuan(form.method_data.broadcast.total_sent)}
+                            onChange={e => handleMethodDataChange('broadcast', 'total_sent', parseRibuan(e.target.value))}
                             placeholder="0"
                             className="w-full px-3 py-2.5 rounded-xl border border-sky-200 bg-white text-slate-800 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all"
                           />
@@ -732,9 +733,9 @@ export default function ActivityForm() {
                         <div>
                           <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1.5">Jumlah yang Merespon</label>
                           <input
-                            type="number" min="0"
-                            value={form.method_data.broadcast.total_responded}
-                            onChange={e => handleMethodDataChange('broadcast', 'total_responded', e.target.value)}
+                            type="text" inputMode="numeric"
+                            value={formatRibuan(form.method_data.broadcast.total_responded)}
+                            onChange={e => handleMethodDataChange('broadcast', 'total_responded', parseRibuan(e.target.value))}
                             placeholder="0"
                             className="w-full px-3 py-2.5 rounded-xl border border-sky-200 bg-white text-slate-800 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 transition-all"
                           />
@@ -811,9 +812,9 @@ export default function ActivityForm() {
                         <div>
                           <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1.5">Jumlah Leads Ditelepon</label>
                           <input
-                            type="number" min="0"
-                            value={form.method_data.telepon.total_called}
-                            onChange={e => handleMethodDataChange('telepon', 'total_called', e.target.value)}
+                            type="text" inputMode="numeric"
+                            value={formatRibuan(form.method_data.telepon.total_called)}
+                            onChange={e => handleMethodDataChange('telepon', 'total_called', parseRibuan(e.target.value))}
                             placeholder="0"
                             className="w-full px-3 py-2.5 rounded-xl border border-violet-200 bg-white text-slate-800 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 transition-all"
                           />
@@ -821,9 +822,9 @@ export default function ActivityForm() {
                         <div>
                           <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1.5">Jumlah yang Merespon</label>
                           <input
-                            type="number" min="0"
-                            value={form.method_data.telepon.total_responded}
-                            onChange={e => handleMethodDataChange('telepon', 'total_responded', e.target.value)}
+                            type="text" inputMode="numeric"
+                            value={formatRibuan(form.method_data.telepon.total_responded)}
+                            onChange={e => handleMethodDataChange('telepon', 'total_responded', parseRibuan(e.target.value))}
                             placeholder="0"
                             className="w-full px-3 py-2.5 rounded-xl border border-violet-200 bg-white text-slate-800 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 transition-all"
                           />
@@ -888,9 +889,9 @@ export default function ActivityForm() {
                         <div>
                           <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1.5">Jumlah Leads Dihubungi WA</label>
                           <input
-                            type="number" min="0"
-                            value={form.method_data.whatsapp.total_contacted}
-                            onChange={e => handleMethodDataChange('whatsapp', 'total_contacted', e.target.value)}
+                            type="text" inputMode="numeric"
+                            value={formatRibuan(form.method_data.whatsapp.total_contacted)}
+                            onChange={e => handleMethodDataChange('whatsapp', 'total_contacted', parseRibuan(e.target.value))}
                             placeholder="0"
                             className="w-full px-3 py-2.5 rounded-xl border border-emerald-200 bg-white text-slate-800 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
                           />
@@ -898,9 +899,9 @@ export default function ActivityForm() {
                         <div>
                           <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1.5">Jumlah yang Merespon</label>
                           <input
-                            type="number" min="0"
-                            value={form.method_data.whatsapp.total_responded}
-                            onChange={e => handleMethodDataChange('whatsapp', 'total_responded', e.target.value)}
+                            type="text" inputMode="numeric"
+                            value={formatRibuan(form.method_data.whatsapp.total_responded)}
+                            onChange={e => handleMethodDataChange('whatsapp', 'total_responded', parseRibuan(e.target.value))}
                             placeholder="0"
                             className="w-full px-3 py-2.5 rounded-xl border border-emerald-200 bg-white text-slate-800 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
                           />
@@ -977,9 +978,9 @@ export default function ActivityForm() {
                         <div>
                           <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1.5">Jumlah Leads Zoom/VC</label>
                           <input
-                            type="number" min="0"
-                            value={form.method_data.zoom.total_called}
-                            onChange={e => handleMethodDataChange('zoom', 'total_called', e.target.value)}
+                            type="text" inputMode="numeric"
+                            value={formatRibuan(form.method_data.zoom.total_called)}
+                            onChange={e => handleMethodDataChange('zoom', 'total_called', parseRibuan(e.target.value))}
                             placeholder="0"
                             className="w-full px-3 py-2.5 rounded-xl border border-indigo-200 bg-white text-slate-800 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
                           />
@@ -987,9 +988,9 @@ export default function ActivityForm() {
                         <div>
                           <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1.5">Jumlah yang Merespon</label>
                           <input
-                            type="number" min="0"
-                            value={form.method_data.zoom.total_responded}
-                            onChange={e => handleMethodDataChange('zoom', 'total_responded', e.target.value)}
+                            type="text" inputMode="numeric"
+                            value={formatRibuan(form.method_data.zoom.total_responded)}
+                            onChange={e => handleMethodDataChange('zoom', 'total_responded', parseRibuan(e.target.value))}
                             placeholder="0"
                             className="w-full px-3 py-2.5 rounded-xl border border-indigo-200 bg-white text-slate-800 text-lg font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
                           />
