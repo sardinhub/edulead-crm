@@ -33,7 +33,9 @@ export function buildReceiptMessage({ student, form, isFullyPaid, sisaBayar, pic
     `• PIC / Penerbit : ${picStaff || form?.penerima || 'Admin CRM'}`,
     '',
     'Simpan pesan ini sebagai bukti informasi pembayaran Anda. Terima kasih.',
-    '_Dikirim otomatis oleh Admin CRM Triesakti (082151827727)_',
+    '',
+    '📌 _Catatan: Mohon simpan nomor ini sebagai *Admin Triesakti Airlines* untuk menerima informasi resmi & bukti pembayaran berikutnya._',
+    '_Dikirim otomatis oleh Admin Triesakti Airlines (082151827727)_',
   ];
 
   return lines.join('\n');
