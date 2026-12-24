@@ -1212,6 +1212,50 @@ export const useStore = create(
     return { success: true };
   },
 
+  updateReceiptRequest: async (id, updates) => {
+    const { user } = get();
+    if (user?.role !== 'Manager') return { success: false, error: 'Unauthorized' };
+
+    const { data, error } = await supabase
+      .from('receipt_requests')
+      .update(updates)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Gagal update kwitansi:', error);
+      return { success: false, error: error.message };
+    }
+
+    set((state) => ({
+      receiptRequests: state.receiptRequests.map((r) =>
+        r.id === id ? (data || { ...r, ...updates }) : r
+      ),
+    }));
+    return { success: true, data };
+  },
+
+  deleteReceiptRequest: async (id) => {
+    const { user } = get();
+    if (user?.role !== 'Manager') return { success: false, error: 'Unauthorized' };
+
+    const { error } = await supabase
+      .from('receipt_requests')
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      console.error('Gagal hapus kwitansi:', error);
+      return { success: false, error: error.message };
+    }
+
+    set((state) => ({
+      receiptRequests: state.receiptRequests.filter((r) => r.id !== id),
+    }));
+    return { success: true };
+  },
+
   // ─── Leads Recap ───────────────────────────────────────────────────
   leadsRecap: [],
   myReferralAchCount: 0,

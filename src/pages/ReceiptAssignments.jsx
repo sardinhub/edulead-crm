@@ -1,10 +1,11 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { motion } from 'framer-motion';
 import {
   FileCheck2, Search, CheckCircle2, Clock, RefreshCw,
-  UserCheck, ShieldAlert, Receipt, Calendar, User
+  UserCheck, ShieldAlert, Receipt, Calendar, User, Pencil, Trash2, X, Save
 } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useStore } from '../store/useStore';
+import { formatRibuan, parseRibuan } from '../lib/formatNumber';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -18,6 +19,8 @@ export default function ReceiptAssignments() {
     receiptRequests,
     fetchReceiptRequests,
     assignReceiptRequest,
+    updateReceiptRequest,
+    deleteReceiptRequest,
     isReceiptLoading,
     academicYear,
   } = useStore();
@@ -25,6 +28,9 @@ export default function ReceiptAssignments() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'PENDING' | 'ASSIGNED'
   const [assigningId, setAssigningId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const [editModal, setEditModal] = useState(null);
+  const [editSaving, setEditSaving] = useState(false);
 
   const isManager = user?.role === 'Manager';
 
@@ -77,6 +83,50 @@ export default function ReceiptAssignments() {
     setAssigningId(null);
     if (!res?.success) {
       alert('❌ Gagal melakukan ASSIGN: ' + (res?.error || 'Coba lagi.'));
+    }
+  };
+
+  const openEditModal = (req) => {
+    setEditModal({
+      id: req.id,
+      staff_name: req.staff_name || '',
+      student_name: req.student_name || '',
+      school: req.school || '',
+      receipt_no: req.receipt_no || '',
+      issued_date: req.issued_date ? req.issued_date.split('T')[0] : '',
+      nominal: String(req.nominal || ''),
+      payment_type: req.payment_type || '',
+    });
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (!editModal) return;
+    setEditSaving(true);
+    const res = await updateReceiptRequest(editModal.id, {
+      staff_name: editModal.staff_name.trim(),
+      student_name: editModal.student_name.trim().toUpperCase(),
+      school: editModal.school.trim().toUpperCase(),
+      receipt_no: editModal.receipt_no.trim(),
+      issued_date: editModal.issued_date || null,
+      nominal: Number(editModal.nominal) || 0,
+      payment_type: editModal.payment_type.trim(),
+    });
+    setEditSaving(false);
+    if (res?.success) {
+      setEditModal(null);
+    } else {
+      alert('❌ Gagal menyimpan perubahan: ' + (res?.error || 'Coba lagi.'));
+    }
+  };
+
+  const handleDelete = async (req) => {
+    if (!window.confirm(`⚠️ Hapus data kwitansi "${req.student_name}" (${req.staff_name})?`)) return;
+    setDeletingId(req.id);
+    const res = await deleteReceiptRequest(req.id);
+    setDeletingId(null);
+    if (!res?.success) {
+      alert('❌ Gagal menghapus: ' + (res?.error || 'Coba lagi.'));
     }
   };
 
@@ -237,27 +287,46 @@ export default function ReceiptAssignments() {
                       </span>
                     </td>
                     <td className="px-6 py-4 text-center whitespace-nowrap">
-                      {isAssigned ? (
-                        <div className="inline-flex flex-col items-center gap-0.5">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            ASSIGN telah berhasil
-                          </span>
-                          {req.assigned_by && (
-                            <span className="text-[10px] text-slate-400">oleh {req.assigned_by}</span>
-                          )}
-                        </div>
-                      ) : (
+                      <div className="inline-flex items-center justify-center gap-2">
+                        {isAssigned ? (
+                          <div className="inline-flex flex-col items-center gap-0.5">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              ASSIGN telah berhasil
+                            </span>
+                            {req.assigned_by && (
+                              <span className="text-[10px] text-slate-400">oleh {req.assigned_by}</span>
+                            )}
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleAssign(req)}
+                            disabled={assigningId === req.id}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-md shadow-indigo-200 transition-all disabled:opacity-50"
+                          >
+                            <UserCheck className="w-3.5 h-3.5" />
+                            {assigningId === req.id ? 'Memproses...' : 'ASSIGN'}
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => handleAssign(req)}
-                          disabled={assigningId === req.id}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-md shadow-indigo-200 transition-all disabled:opacity-50"
+                          onClick={() => openEditModal(req)}
+                          className="p-2 rounded-xl bg-amber-50 text-amber-600 hover:bg-amber-100 border border-amber-200/70 transition-all"
+                          title="Edit Data Kwitansi"
                         >
-                          <UserCheck className="w-3.5 h-3.5" />
-                          {assigningId === req.id ? 'Memproses...' : 'ASSIGN'}
+                          <Pencil className="w-3.5 h-3.5" />
                         </button>
-                      )}
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(req)}
+                          disabled={deletingId === req.id}
+                          className="p-2 rounded-xl bg-red-50 text-red-600 hover:bg-red-600 hover:text-white border border-red-200/70 transition-all disabled:opacity-50"
+                          title="Hapus Data Kwitansi"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -273,6 +342,132 @@ export default function ReceiptAssignments() {
           </table>
         </div>
       </motion.div>
+
+      {/* Modal Edit Kwitansi */}
+      <AnimatePresence>
+        {editModal && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden"
+            >
+              <div className="px-6 pt-6 pb-4 border-b border-slate-100 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 flex items-center justify-center">
+                  <Pencil className="w-5 h-5 text-amber-600" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900">Edit Data Kwitansi</h3>
+                  <p className="text-xs text-slate-500">Perbarui rincian kwitansi tim</p>
+                </div>
+                <button
+                  onClick={() => setEditModal(null)}
+                  className="ml-auto w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveEdit} className="p-6 space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase">Nama Tim</label>
+                    <input
+                      required
+                      type="text"
+                      value={editModal.staff_name}
+                      onChange={(e) => setEditModal((m) => ({ ...m, staff_name: e.target.value }))}
+                      className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase">No. Kwitansi</label>
+                    <input
+                      type="text"
+                      value={editModal.receipt_no}
+                      onChange={(e) => setEditModal((m) => ({ ...m, receipt_no: e.target.value }))}
+                      className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-500 uppercase">Nama Siswa</label>
+                  <input
+                    required
+                    type="text"
+                    value={editModal.student_name}
+                    onChange={(e) => setEditModal((m) => ({ ...m, student_name: e.target.value.toUpperCase() }))}
+                    className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-500 uppercase">Asal Sekolah</label>
+                  <input
+                    type="text"
+                    value={editModal.school}
+                    onChange={(e) => setEditModal((m) => ({ ...m, school: e.target.value.toUpperCase() }))}
+                    className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase">Tanggal Kwitansi</label>
+                    <input
+                      type="date"
+                      value={editModal.issued_date}
+                      onChange={(e) => setEditModal((m) => ({ ...m, issued_date: e.target.value }))}
+                      className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-slate-500 uppercase">Nominal (Rp)</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={formatRibuan(editModal.nominal)}
+                      onChange={(e) => setEditModal((m) => ({ ...m, nominal: parseRibuan(e.target.value) }))}
+                      className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-black text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-500 uppercase">Keterangan Bayar</label>
+                  <input
+                    required
+                    type="text"
+                    value={editModal.payment_type}
+                    onChange={(e) => setEditModal((m) => ({ ...m, payment_type: e.target.value }))}
+                    className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditModal(null)}
+                    className="flex-1 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-all"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={editSaving}
+                    className="flex-[2] py-2.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Save className="w-4 h-4" />
+                    {editSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
