@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, ClipboardEdit, CheckCircle2, Edit, Trash2, Save, XCircle, Search, Check, MessageCircle } from 'lucide-react';
+import { Plus, ClipboardEdit, CheckCircle2, Edit, Trash2, Save, XCircle, Search, Check, MessageCircle, FileText, Clock } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { formatRibuan, parseRibuan } from '../lib/formatNumber';
+import ReceiptModal from '../components/ReceiptModal';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -32,12 +33,14 @@ export default function StudentDatabase() {
   const { 
     students, addStudent, updateStudent, deleteStudent, syncMonevWithRecap,
     user, marketingStaff, fetchMarketingStaff,
-    leadsRecap, fetchLeadsRecap
+    leadsRecap, fetchLeadsRecap,
+    receiptRequests, fetchReceiptRequests, createReceiptRequest,
   } = useStore();
   
   useEffect(() => {
     fetchMarketingStaff();
     fetchLeadsRecap();
+    fetchReceiptRequests();
   }, [fetchMarketingStaff]);
 
   // Form State
@@ -90,6 +93,8 @@ export default function StudentDatabase() {
 
   const [isSuccess, setIsSuccess] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [receiptStudent, setReceiptStudent] = useState(null);
+  const [receiptToast, setReceiptToast] = useState('');
 
   // Ambil data terbaru untuk riwayat
   const recentMonev = [...students].slice(0, 10);
@@ -100,12 +105,16 @@ export default function StudentDatabase() {
     if (editingId) {
       await updateStudent(editingId, formData);
       setEditingId(null);
+      if (user?.role === 'Manager') {
+        await syncMonevWithRecap(formData);
+      }
     } else {
       await addStudent(formData);
+      // Jika Manager yang input langsung, sinkronkan langsung; jika Staff/Tim, tunggu cetak kwitansi & ASSIGN Manager
+      if (user?.role === 'Manager') {
+        await syncMonevWithRecap(formData);
+      }
     }
-
-    // Jalankan Sinkronisasi Otomatis ke Rekap Leads Marketing
-    await syncMonevWithRecap(formData);
     
     // Reset form after submit
     setFormData({ 
@@ -379,11 +388,16 @@ export default function StudentDatabase() {
                 <th className="px-8 py-5 text-left">Nama Siswa</th>
                 <th className="px-8 py-5">Status</th>
                 <th className="px-8 py-5 text-right">Nominal</th>
+                <th className="px-8 py-5">Status Assign</th>
                 <th className="px-8 py-5">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
-              {recentMonev.map((item) => (
+              {recentMonev.map((item) => {
+                const req = receiptRequests.find((r) => r.student_id === item.id);
+                const isAssigned = item.is_assigned !== false || req?.status === 'ASSIGNED';
+                const isPendingAssign = req?.status === 'PENDING' || (!isAssigned && req);
+                return (
                 <tr key={item.id} className="hover:bg-indigo-50/30 transition-colors group">
                   <td className="px-8 py-5">
                     <p className="font-bold text-slate-900 group-hover:text-indigo-600 transition-colors uppercase tracking-tight">{item.nama}</p>
@@ -397,20 +411,35 @@ export default function StudentDatabase() {
                   <td className="px-8 py-5 text-right font-black text-indigo-600 text-base">
                     Rp {Math.round(Number(item.nominal_pembayaran || 0)).toLocaleString()}
                   </td>
+                  <td className="px-8 py-5 text-center">
+                    {isAssigned ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold whitespace-nowrap">
+                        <CheckCircle2 className="w-3 h-3" /> Assigned
+                      </span>
+                    ) : isPendingAssign ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold whitespace-nowrap">
+                        <Clock className="w-3 h-3" /> Menunggu Assign
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-bold whitespace-nowrap">
+                        Belum Cetak Kwitansi
+                      </span>
+                    )}
+                  </td>
                   <td className="px-8 py-5">
-                    <div className="flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <a
-                        href={`https://wa.me/6285346540060?text=${encodeURIComponent(`Mohon dibantu untuk cetak kwitansi atas nama ${item.nama}, ${item.status_pembayaran || '-'}, Rp ${Math.round(Number(item.nominal_pembayaran || 0)).toLocaleString('id-ID')}`)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="p-2.5 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 rounded-xl transition-all hover:scale-110"
-                        title="Kirim WA Cetak Kwitansi"
+                    <div className="flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setReceiptStudent(item)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-xl text-xs font-bold shadow-sm shadow-indigo-200 transition-all whitespace-nowrap"
+                        title="Cetak Kwitansi Mandiri"
                       >
-                        <MessageCircle className="w-4 h-4" />
-                      </a>
+                        <FileText className="w-3.5 h-3.5" />
+                        Cetak Kwitansi
+                      </button>
                       <button 
                         onClick={() => handleEdit(item)}
-                        className="p-2.5 bg-amber-50 text-amber-600 hover:bg-amber-100 rounded-xl transition-all hover:scale-110"
+                        className="p-2 bg-amber-50 text-amber-600 hover:bg-amber-100 rounded-xl transition-all"
                         title="Edit Data Ini"
                       >
                         <Edit className="w-4 h-4" />
@@ -418,7 +447,7 @@ export default function StudentDatabase() {
                       {user?.role === 'Manager' && (
                         <button 
                           onClick={() => handleDelete(item.id)}
-                          className="p-2.5 bg-red-50 text-red-600 hover:bg-red-100 rounded-xl transition-all hover:scale-110"
+                          className="p-2 bg-red-50 text-red-600 hover:bg-red-100 rounded-xl transition-all"
                           title="Hapus Data Ini"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -427,16 +456,49 @@ export default function StudentDatabase() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
               {recentMonev.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-8 py-16 text-center text-slate-300 italic font-medium">Bapak belum memiliki riwayat penginputan monev.</td>
+                  <td colSpan={5} className="px-8 py-16 text-center text-slate-300 italic font-medium">Bapak belum memiliki riwayat penginputan monev.</td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
       </div>
+
+      {receiptToast && (
+        <div className="fixed bottom-6 right-6 z-50 bg-emerald-600 text-white px-5 py-3 rounded-2xl shadow-xl text-sm font-bold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4" />
+          {receiptToast}
+        </div>
+      )}
+
+      {receiptStudent && (
+        <ReceiptModal
+          student={receiptStudent}
+          picStaff={receiptStudent?.pic_staff || user?.name}
+          onClose={() => setReceiptStudent(null)}
+          onReceiptIssued={async ({ student, receiptNo, nominal, paymentType, issuedDate }) => {
+            const res = await createReceiptRequest({
+              student_id: student.id,
+              student_name: student.nama,
+              school: student.asal_sekolah || '',
+              phone: student.telepon || '',
+              staff_name: student.pic_staff || user?.name,
+              receipt_no: receiptNo,
+              payment_type: paymentType,
+              nominal,
+              issued_date: issuedDate,
+            });
+            if (res?.success) {
+              setReceiptToast('Kwitansi berhasil dicatat & dikirim ke Portal Manager untuk ASSIGN.');
+              setTimeout(() => setReceiptToast(''), 4000);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -227,8 +227,9 @@ export default function Dashboard() {
   const calcCurrentMonthConversions = (staffName) => {
     const uniqueNames = new Set();
 
-    // 1. Ambil dari studentsList (Pangkal Full + bulan ini + staff cocok)
+    // 1. Ambil dari studentsList (Pangkal Full + sudah ASSIGN + bulan ini + staff cocok)
     students.filter(s => {
+      if (s.is_assigned === false) return false;
       const isLunas = s.status_pembayaran === 'Pangkal Full' || s.status_pembayaran === 'Pendaftaran+Pangkal Full';
       if (!isLunas) return false;
 

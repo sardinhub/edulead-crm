@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutDashboard, Users, CalendarDays, Settings, Bell, Search, Menu, Shield, ClipboardList, BarChart2, X, UserPlus, Book, FileSearch, History, MessageCircle, Award, MapPin, Gift, Activity, FileText, GraduationCap } from 'lucide-react';
+import { LayoutDashboard, Users, CalendarDays, Settings, Bell, Search, Menu, Shield, ClipboardList, BarChart2, X, UserPlus, Book, FileSearch, History, MessageCircle, Award, MapPin, Gift, Activity, FileText, GraduationCap, FileCheck2 } from 'lucide-react';
 import { useStore, ACADEMIC_YEARS } from '../store/useStore';
 import { supabase } from '../lib/supabase';
 import { clsx } from 'clsx';
@@ -21,6 +21,7 @@ const navItems = [
   { name: 'Scheduler', path: '/scheduler', icon: CalendarDays, managerOnly: true },
   { name: 'Daftar Karyawan', path: '/users', icon: Shield, managerOnly: true },
   { name: 'Rekap Monev', path: '/monev-recap', icon: FileSearch, managerOnly: true },
+  { name: 'Kwitansi & Assign', path: '/receipt-assignments', icon: FileCheck2, managerOnly: true },
   { name: 'Log Status', path: '/login-logs', icon: History, managerOnly: true },
   { name: 'Settings', path: '/settings', icon: Settings, managerOnly: true },
 ];
@@ -35,7 +36,7 @@ const marketingNavItems = [
   { name: 'Panduan', path: '/guidance', icon: Book },
 ];
 
-function Navigation({ user, location, onLinkClick, unreadCounts }) {
+function Navigation({ user, location, onLinkClick, unreadCounts, pendingReceiptsCount }) {
   return (
     <nav className="space-y-1">
       {navItems.map((item) => {
@@ -44,10 +45,12 @@ function Navigation({ user, location, onLinkClick, unreadCounts }) {
         if (!hasAccess) return null;
         const isActive = location.pathname.startsWith(item.path);
         const Icon = item.icon;
-        // Hitung total unread untuk menu Team Chat
-        const totalUnread = item.path === '/chat'
+        // Hitung total unread untuk menu Team Chat atau antrean pending untuk Kwitansi & Assign
+        const badgeCount = item.path === '/chat'
           ? Object.values(unreadCounts || {}).reduce((s, n) => s + n, 0)
-          : 0;
+          : item.path === '/receipt-assignments'
+            ? (pendingReceiptsCount || 0)
+            : 0;
         return (
           <Link
             key={item.path}
@@ -62,9 +65,9 @@ function Navigation({ user, location, onLinkClick, unreadCounts }) {
           >
             <Icon className={cn('w-5 h-5', isActive ? 'text-indigo-600' : 'text-slate-400')} />
             <span className="flex-1">{item.name}</span>
-            {totalUnread > 0 && (
+            {badgeCount > 0 && (
               <span className="bg-red-500 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1">
-                {totalUnread > 99 ? '99+' : totalUnread}
+                {badgeCount > 99 ? '99+' : badgeCount}
               </span>
             )}
           </Link>
@@ -124,12 +127,15 @@ function UserSection({ user, logout }) {
 
 export default function Layout({ children }) {
   const location = useLocation();
-  const { user, logout, fetchStudents, initRealtime, unreadCounts, academicYear, setAcademicYear } = useStore();
+  const { user, logout, fetchStudents, fetchStaffTargets, fetchReceiptRequests, receiptRequests, initRealtime, unreadCounts, academicYear, setAcademicYear } = useStore();
   const [isSidebarOpen, setIsSidebarOpen] = React.useState(false);
+  const pendingReceiptsCount = (receiptRequests || []).filter((r) => r.status === 'PENDING').length;
 
   useEffect(() => {
     if (user) {
       fetchStudents();
+      fetchStaffTargets();
+      fetchReceiptRequests();
       const channel = initRealtime();
       return () => {
         supabase.removeChannel(channel);
@@ -172,7 +178,7 @@ export default function Layout({ children }) {
                 </button>
               </div>
               <div className="flex-1 overflow-y-auto px-4 py-6">
-                <Navigation user={user} location={location} onLinkClick={() => setIsSidebarOpen(false)} unreadCounts={unreadCounts} />
+                <Navigation user={user} location={location} onLinkClick={() => setIsSidebarOpen(false)} unreadCounts={unreadCounts} pendingReceiptsCount={pendingReceiptsCount} />
               </div>
               <UserSection user={user} logout={logout} />
             </motion.aside>
@@ -192,7 +198,7 @@ export default function Layout({ children }) {
         </div>
         
         <div className="flex-1 px-4 py-6 overflow-y-auto">
-          <Navigation user={user} location={location} unreadCounts={unreadCounts} />
+          <Navigation user={user} location={location} unreadCounts={unreadCounts} pendingReceiptsCount={pendingReceiptsCount} />
         </div>
         
         <UserSection user={user} logout={logout} />

@@ -46,7 +46,7 @@ function formatDateIndonesia(dateStr, formatUppercase = false) {
     return formatUppercase ? formatted.toUpperCase() : formatted;
 }
 
-export default function ReceiptModal({ student, onClose, picStaff }) {
+export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssued }) {
     const printRef = useRef(null);
     const [form, setForm] = useState({
         noKwitansi: '',
@@ -105,6 +105,15 @@ export default function ReceiptModal({ student, onClose, picStaff }) {
         printWindow.document.write('</body></html>');
         printWindow.document.close();
         setTimeout(() => { printWindow.print(); }, 400);
+        if (typeof onReceiptIssued === 'function') {
+            onReceiptIssued({
+                student,
+                receiptNo: form.noKwitansi,
+                nominal: Number(form.uangSebanyak) || 0,
+                paymentType: form.untukPembayaran || student.status_pembayaran || 'Baru mendaftar',
+                issuedDate: form.tanggalPembayaran || new Date().toISOString().split('T')[0],
+            });
+        }
     };
 
     const handleDownloadPNG = async () => {
@@ -119,6 +128,15 @@ export default function ReceiptModal({ student, onClose, picStaff }) {
         link.download = `Kwitansi_${student.nama.replace(/\s+/g, '_')}.png`;
         link.href = canvas.toDataURL('image/png');
         link.click();
+        if (typeof onReceiptIssued === 'function') {
+            onReceiptIssued({
+                student,
+                receiptNo: form.noKwitansi,
+                nominal: Number(form.uangSebanyak) || 0,
+                paymentType: form.untukPembayaran || student.status_pembayaran || 'Baru mendaftar',
+                issuedDate: form.tanggalPembayaran || new Date().toISOString().split('T')[0],
+            });
+        }
     };
 
     return (

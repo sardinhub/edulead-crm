@@ -20,6 +20,7 @@ import ProgressReferral from './pages/ProgressReferral';
 import ReferralMonitoring from './pages/ReferralMonitoring';
 import MonthlyMonitoring from './pages/MonthlyMonitoring';
 import TeamNotes from './pages/TeamNotes';
+import ReceiptAssignments from './pages/ReceiptAssignments';
 import { useStore } from './store/useStore';
 
 // ProtectedRoute Wrapper
@@ -56,6 +57,7 @@ function App() {
         <Route path="/referral-monitoring" element={<ProtectedRoute><ReferralMonitoring /></ProtectedRoute>} />
         <Route path="/monthly-monitoring" element={<ProtectedRoute><MonthlyMonitoring /></ProtectedRoute>} />
         <Route path="/notes" element={<ProtectedRoute><TeamNotes /></ProtectedRoute>} />
+        <Route path="/receipt-assignments" element={<ProtectedRoute><ReceiptAssignments /></ProtectedRoute>} />
       </Routes>
     </Router>
   );

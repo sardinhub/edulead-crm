@@ -13,6 +13,7 @@ const YEAR_SCOPED_TABLES = new Set([
   'activity_reports',
   'referral_monitoring',
   'team_notes',
+  'receipt_requests',
 ]);
 
 function normalizeRows(tableName, rows) {
@@ -119,7 +120,7 @@ export function importLocalDatabase(payload) {
 
 const TABLE_COLUMNS = {
   system_users: ['id', 'name', 'email', 'password', 'role', 'is_active', 'created_at'],
-  students: ['id', 'nama', 'telepon', 'asal_sekolah', 'tanggal_daftar', 'status_pembayaran', 'pic_staff', 'nominal_pembayaran', 'catatan', 'program_interest', 'priority_level', 'priority_score', 'status_current', 'created_at', 'arrival_status', 'academic_year'],
+  students: ['id', 'nama', 'telepon', 'asal_sekolah', 'tanggal_daftar', 'status_pembayaran', 'pic_staff', 'nominal_pembayaran', 'catatan', 'program_interest', 'priority_level', 'priority_score', 'status_current', 'created_at', 'arrival_status', 'academic_year', 'is_assigned'],
   leads_recap: ['id', 'student_name', 'school', 'phone', 'program', 'note', 'staff_id', 'staff_name', 'created_at', 'status', 'referral', 'arrival_status', 'referred_by', 'academic_year'],
   unregistered_students: ['id', 'student_name', 'school', 'phone', 'program', 'referral', 'staff_id', 'staff_name', 'created_at', 'notes', 'academic_year'],
   activity_reports: ['id', 'staff_id', 'staff_name', 'report_date', 'leads_followed_up', 'leads_responded', 'leads_converted', 'response_notes', 'follow_up_actions', 'obstacles', 'next_day_plan', 'created_at', 'updated_at', 'responded_leads_details', 'academic_year'],
@@ -129,6 +130,7 @@ const TABLE_COLUMNS = {
   login_logs: ['id', 'user_id', 'user_name', 'email', 'role', 'device_info', 'login_date', 'login_time', 'created_at'],
   chat_messages: ['id', 'sender_id', 'sender_name', 'sender_role', 'recipient_id', 'recipient_name', 'message', 'is_read', 'created_at'],
   app_settings: ['key', 'value', 'updated_at'],
+  receipt_requests: ['id', 'student_id', 'student_name', 'school', 'phone', 'staff_id', 'staff_name', 'receipt_no', 'payment_type', 'nominal', 'issued_date', 'status', 'assigned_by', 'assigned_at', 'academic_year', 'created_at'],
 };
 
 function sanitizeRowsForCloud(tableName, rows) {

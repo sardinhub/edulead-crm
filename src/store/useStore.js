@@ -160,6 +160,7 @@ export const useStore = create(
       activityReports: [],
       referralLogs: [],
       teamNotes: [],
+      receiptRequests: [],
     });
     const state = get();
     if (state.user) {
@@ -169,6 +170,7 @@ export const useStore = create(
       state.fetchActivityReports();
       state.fetchReferralLogs();
       state.fetchTeamNotes();
+      state.fetchReceiptRequests();
     }
   },
 
@@ -397,10 +399,12 @@ export const useStore = create(
   addStudent: async (formData) => {
     const { user, academicYear } = get();
     // Otomatis menempelkan identitas Staff secara paksa (Mencegah salah input)
+    // Jika diinput oleh Staff (bukan Manager), is_assigned = false sampai Manager melakukan ASSIGN kwitansi
     const payload = {
       ...formData,
       pic_staff: formData.pic_staff || user?.name,
       academic_year: formData.academic_year || academicYear,
+      is_assigned: formData.is_assigned !== undefined ? formData.is_assigned : (user?.role === 'Manager'),
     };
 
     const { data, error } = await supabase
@@ -411,11 +415,14 @@ export const useStore = create(
     if (error) {
       console.error("Gagal menambah lead:", error);
       alert("Gagal menambahkan data. Cek console.");
+      return { success: false, error: error.message };
     } else if (data?.[0]) {
       set((state) => ({
         students: [data[0], ...state.students],
       }));
+      return { success: true, data: data[0] };
     }
+    return { success: true };
   },
 
   updateStudent: async (id, formData) => {
@@ -466,7 +473,11 @@ export const useStore = create(
       updates = { note: 'PANGKAL 1' };
     }
     // Kondisi 3: Pendaftaran (Baru mendaftar) -> sinkronkan keterangan Rekap Leads menjadi PENDAFTARAN
-    else if (status_pembayaran === 'Baru mendaftar' || status_pembayaran === 'Pendaftaran') {
+    else if (
+      status_pembayaran === 'Baru mendaftar' ||
+      status_pembayaran === 'Pendaftaran' ||
+      status_pembayaran?.toUpperCase() === 'PENDAFTARAN'
+    ) {
       updates = { note: 'PENDAFTARAN' };
     }
 
@@ -998,6 +1009,160 @@ export const useStore = create(
       teamNotes: state.teamNotes.filter(n => n.id !== id),
       isNotesLoading: false
     }));
+    return { success: true };
+  },
+
+  // ─── Receipt Requests & Manager Assign ─────────────────────────────
+  receiptRequests: [],
+  isReceiptLoading: false,
+
+  fetchReceiptRequests: async () => {
+    const { user, academicYear } = get();
+    if (!user) return;
+    set({ isReceiptLoading: true });
+
+    let query = supabase
+      .from('receipt_requests')
+      .select('*')
+      .order('created_at', { ascending: false });
+    query = applyAcademicYearFilter(query, academicYear);
+
+    const isPrivileged = user?.role === 'Manager' || user?.email === 'ayu@gmail.com';
+    if (!isPrivileged) {
+      query = query.eq('staff_name', user.name);
+    }
+
+    const { data, error } = await query;
+    if (!error && data) {
+      set({ receiptRequests: data, isReceiptLoading: false });
+    } else {
+      console.error('Gagal fetch receipt requests:', error);
+      set({ isReceiptLoading: false });
+    }
+  },
+
+  createReceiptRequest: async (payload) => {
+    const { user, academicYear, receiptRequests } = get();
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    // Cek apakah sudah ada pengajuan PENDING untuk siswa yang sama agar tidak dobel
+    const existingPending = payload.student_id
+      ? receiptRequests.find((r) => r.student_id === payload.student_id && r.status === 'PENDING')
+      : null;
+
+    if (existingPending) {
+      const updates = {
+        receipt_no: payload.receipt_no || existingPending.receipt_no,
+        payment_type: payload.payment_type || existingPending.payment_type,
+        nominal: Number(payload.nominal) || 0,
+        issued_date: payload.issued_date || todayStr,
+      };
+      const { data, error } = await supabase
+        .from('receipt_requests')
+        .update(updates)
+        .eq('id', existingPending.id)
+        .select()
+        .single();
+      if (!error && data) {
+        set((state) => ({
+          receiptRequests: state.receiptRequests.map((r) => (r.id === existingPending.id ? data : r)),
+        }));
+        return { success: true, data };
+      }
+    }
+
+    const row = {
+      student_id: payload.student_id || null,
+      student_name: payload.student_name,
+      school: payload.school || '',
+      phone: payload.phone || '',
+      staff_id: user?.id || null,
+      staff_name: payload.staff_name || user?.name || 'Staff',
+      receipt_no: payload.receipt_no || '',
+      payment_type: payload.payment_type || 'Baru mendaftar',
+      nominal: Number(payload.nominal) || 0,
+      issued_date: payload.issued_date || todayStr,
+      status: 'PENDING',
+      academic_year: academicYear,
+    };
+
+    const { data, error } = await supabase
+      .from('receipt_requests')
+      .insert([row])
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Gagal mencatat penerbitan kwitansi:', error);
+      return { success: false, error: error.message };
+    }
+
+    set((state) => ({
+      receiptRequests: [data, ...state.receiptRequests],
+    }));
+    return { success: true, data };
+  },
+
+  assignReceiptRequest: async (request) => {
+    const { user } = get();
+    if (user?.role !== 'Manager') return { success: false, error: 'Unauthorized' };
+
+    const assignedAt = new Date().toISOString();
+    const { data, error } = await supabase
+      .from('receipt_requests')
+      .update({
+        status: 'ASSIGNED',
+        assigned_by: user.name,
+        assigned_at: assignedAt,
+      })
+      .eq('id', request.id)
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Gagal melakukan ASSIGN kwitansi:', error);
+      return { success: false, error: error.message };
+    }
+
+    // Tandai student terkait sebagai sudah di-ASSIGN agar masuk ke hitungan Dashboard
+    if (request.student_id) {
+      await supabase
+        .from('students')
+        .update({
+          is_assigned: true,
+          status_pembayaran: request.payment_type,
+          nominal_pembayaran: Number(request.nominal) || 0,
+        })
+        .eq('id', request.student_id);
+
+      set((state) => ({
+        students: state.students.map((s) =>
+          s.id === request.student_id
+            ? {
+                ...s,
+                is_assigned: true,
+                status_pembayaran: request.payment_type,
+                nominal_pembayaran: Number(request.nominal) || 0,
+              }
+            : s
+        ),
+      }));
+    }
+
+    // Sinkronkan keterangan ke Rekap Leads (PENDAFTARAN / PANGKAL 1 / PANGKAL LUNAS)
+    await get().syncMonevWithRecap({
+      nama: request.student_name,
+      telepon: request.phone,
+      asal_sekolah: request.school,
+      status_pembayaran: request.payment_type,
+    });
+
+    set((state) => ({
+      receiptRequests: state.receiptRequests.map((r) =>
+        r.id === request.id ? (data || { ...r, status: 'ASSIGNED', assigned_by: user.name, assigned_at: assignedAt }) : r
+      ),
+    }));
+
     return { success: true };
   },
 
