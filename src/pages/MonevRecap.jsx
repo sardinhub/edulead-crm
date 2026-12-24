@@ -179,9 +179,9 @@ export default function MonevRecap() {
                   <td className="px-6 py-5 text-center">
                     <span className={cn(
                       "px-3 py-1 rounded-xl text-[9px] font-black uppercase tracking-tighter shadow-sm ring-1",
-                      item.status_pembayaran?.includes('Pangkal Full') || item.status_pembayaran?.includes('WON')
+                      item.status_pembayaran?.includes('Pangkal Full') || item.status_pembayaran?.toUpperCase().includes('PANGKAL LUNAS') || item.status_pembayaran?.includes('WON')
                         ? "bg-emerald-50 text-emerald-600 ring-emerald-100"
-                        : item.status_pembayaran?.includes('DP') || item.status_pembayaran?.includes('Pangkal 1')
+                        : item.status_pembayaran?.includes('DP') || item.status_pembayaran?.toUpperCase().includes('PANGKAL 1')
                         ? "bg-amber-50 text-amber-600 ring-amber-100"
                         : "bg-blue-50 text-blue-600 ring-blue-100"
                     )}>

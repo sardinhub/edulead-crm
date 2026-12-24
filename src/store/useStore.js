@@ -465,11 +465,19 @@ export const useStore = create(
     let updates = null;
 
     // Kondisi 1: Pangkal Lunas (WON)
-    if (status_pembayaran === 'Pangkal Full' || status_pembayaran === 'Pendaftaran+Pangkal Full') {
+    if (
+      status_pembayaran === 'Pangkal Full' ||
+      status_pembayaran === 'Pendaftaran+Pangkal Full' ||
+      status_pembayaran?.toUpperCase() === 'PANGKAL LUNAS'
+    ) {
       updates = { status: 'DONE', note: 'PANGKAL LUNAS' };
     }
     // Kondisi 2: DP Pangkal (Convert to DP)
-    else if (status_pembayaran === 'DP Pembayaran Pangkal' || status_pembayaran === 'Pendaftaran+DP Pangkal') {
+    else if (
+      status_pembayaran === 'DP Pembayaran Pangkal' ||
+      status_pembayaran === 'Pendaftaran+DP Pangkal' ||
+      status_pembayaran?.toUpperCase() === 'PANGKAL 1'
+    ) {
       updates = { note: 'PANGKAL 1' };
     }
     // Kondisi 3: Pendaftaran (Baru mendaftar) -> sinkronkan keterangan Rekap Leads menjadi PENDAFTARAN
@@ -479,6 +487,10 @@ export const useStore = create(
       status_pembayaran?.toUpperCase() === 'PENDAFTARAN'
     ) {
       updates = { note: 'PENDAFTARAN' };
+    }
+    // Kondisi 4: Biaya Seragam / Biaya Asrama / Pembayaran Lainnya
+    else if (status_pembayaran) {
+      updates = { note: status_pembayaran.trim().toUpperCase() };
     }
 
     // Jika tidak ada status yang cocok untuk disinkron, berhenti

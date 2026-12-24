@@ -20,7 +20,10 @@ function calcCurrentMonthConversions(studentsList, leadsList, staffName) {
   // 1. Ambil dari studentsList (Pangkal Full + sudah ASSIGN + bulan ini + staff cocok)
   (studentsList || []).filter(s => {
     if (s.is_assigned === false) return false;
-    const isLunas = s.status_pembayaran === 'Pangkal Full' || s.status_pembayaran === 'Pendaftaran+Pangkal Full';
+    const isLunas =
+      s.status_pembayaran === 'Pangkal Full' ||
+      s.status_pembayaran === 'Pendaftaran+Pangkal Full' ||
+      s.status_pembayaran?.toUpperCase() === 'PANGKAL LUNAS';
     if (!isLunas) return false;
 
     const dateObj = s.tanggal_daftar ? new Date(s.tanggal_daftar) : (s.created_at ? new Date(s.created_at) : null);
