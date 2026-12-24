@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import { supabase } from '../lib/supabase';
 import { kpiData as initialKpi } from './mockData';
 import { syncReportToSheets } from '../lib/googleSheets';
+import { sendManagerForwardWhatsApp } from '../lib/whatsapp';
 
 export const ACADEMIC_YEARS = ['2025/2026', '2026/2027'];
 export const DEFAULT_ACADEMIC_YEAR = '2025/2026';
@@ -1079,6 +1080,7 @@ export const useStore = create(
         set((state) => ({
           receiptRequests: state.receiptRequests.map((r) => (r.id === existingPending.id ? data : r)),
         }));
+        sendManagerForwardWhatsApp({ type: 'PENDING', request: data });
         return { success: true, data };
       }
     }
@@ -1112,6 +1114,7 @@ export const useStore = create(
     set((state) => ({
       receiptRequests: [data, ...state.receiptRequests],
     }));
+    sendManagerForwardWhatsApp({ type: 'PENDING', request: data });
     return { success: true, data };
   },
 
@@ -1220,6 +1223,12 @@ export const useStore = create(
         r.id === request.id ? (data || { ...r, status: 'ASSIGNED', assigned_by: user.name, assigned_at: assignedAt }) : r
       ),
     }));
+
+    sendManagerForwardWhatsApp({
+      type: 'ASSIGNED',
+      request: data || request,
+      assignedBy: user.name,
+    });
 
     return { success: true };
   },

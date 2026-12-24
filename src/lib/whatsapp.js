@@ -68,3 +68,47 @@ export async function sendReceiptWhatsApp({ student, form, isFullyPaid, sisaBaya
     };
   }
 }
+
+const MANAGER_FORWARD_PHONE = '6281342705520';
+
+export async function sendManagerForwardWhatsApp({ type, request, assignedBy }) {
+  const nominalText = `Rp ${Math.round(Number(request?.nominal || 0)).toLocaleString('id-ID')}`;
+  const isAssigned = type === 'ASSIGNED';
+
+  const lines = isAssigned
+    ? [
+        '*[ASSIGN BERHASIL]*',
+        `Tim: ${request?.staff_name || '-'}`,
+        `Siswa: ${request?.student_name || '-'}`,
+        `No. Kwitansi: ${request?.receipt_no || '-'}`,
+        `Keterangan: ${request?.payment_type || '-'}`,
+        `Nominal: ${nominalText}`,
+        `Status: ASSIGN TELAH BERHASIL${assignedBy ? ` (oleh ${assignedBy})` : ''}`,
+      ]
+    : [
+        '*[KWITANSI MASUK - MENUNGGU ASSIGN]*',
+        `Tim: ${request?.staff_name || '-'}`,
+        `Siswa: ${request?.student_name || '-'}`,
+        `No. Kwitansi: ${request?.receipt_no || '-'}`,
+        `Tanggal: ${request?.issued_date || '-'}`,
+        `Keterangan: ${request?.payment_type || '-'}`,
+        `Nominal: ${nominalText}`,
+        'Status: MENUNGGU ASSIGN',
+      ];
+
+  try {
+    const res = await fetch('/api/send-whatsapp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        target: MANAGER_FORWARD_PHONE,
+        message: lines.join('\n'),
+      }),
+    });
+    const data = await res.json();
+    return { success: res.ok && data?.status !== false };
+  } catch (err) {
+    console.warn('Forward WA ke Manager gagal:', err?.message);
+    return { success: false };
+  }
+}
