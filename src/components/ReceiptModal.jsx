@@ -3,6 +3,7 @@ import { X, Printer, Download, Image, MessageCircle, Loader2 } from 'lucide-reac
 import html2canvas from 'html2canvas';
 import { formatRibuan, parseRibuan } from '../lib/formatNumber';
 import { sendReceiptWhatsApp } from '../lib/whatsapp';
+import { allocateNextReceiptNumber, getReceiptPrefix } from '../lib/receiptNumber';
 
 // Fungsi konversi angka ke terbilang Bahasa Indonesia
 function angkaTerbilang(angka) {
@@ -47,16 +48,34 @@ function formatDateIndonesia(dateStr, formatUppercase = false) {
     return formatUppercase ? formatted.toUpperCase() : formatted;
 }
 
+function getLocalTodayDate() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+function getDefaultUntukPembayaran(statusPembayaran) {
+    const raw = (statusPembayaran || '').trim();
+    const lower = raw.toLowerCase();
+    if (!raw || lower === 'baru mendaftar' || lower === 'baru mendaftar (via leads)' || lower === 'pendaftaran') {
+        return 'PENDAFTARAN';
+    }
+    return raw;
+}
+
 export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssued }) {
     const printRef = useRef(null);
+    const allocatedForRef = useRef(null);
     const [waStatus, setWaStatus] = useState({ loading: false, text: '', type: '' });
     const [form, setForm] = useState({
         noKwitansi: '',
         angkatan: '',
         totalBiaya: '',
         uangSebanyak: '',
-        untukPembayaran: '',
-        jatuhTempo: '',
+        untukPembayaran: 'PENDAFTARAN',
+        jatuhTempo: getLocalTodayDate(),
         metode: 'TRANSFER BANK',
         penerima: 'SRI RAHAYU',
         programStudi: 'AVSEC',
@@ -64,14 +83,28 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
     });
 
     useEffect(() => {
-        if (student) {
-            const defaultTanggal = student.tanggal_daftar || student.created_at?.split('T')[0] || '';
-            setForm(f => ({
-                ...f,
-                untukPembayaran: student.status_pembayaran || '',
-                uangSebanyak: String(student.nominal_pembayaran || ''),
-                tanggalPembayaran: defaultTanggal,
-            }));
+        if (!student) {
+            allocatedForRef.current = null;
+            return;
+        }
+        const todayStr = getLocalTodayDate();
+        const defaultTanggal = student.tanggal_daftar || student.created_at?.split('T')[0] || todayStr;
+        const defaultUntuk = getDefaultUntukPembayaran(student.status_pembayaran);
+
+        setForm(f => ({
+            ...f,
+            untukPembayaran: defaultUntuk,
+            uangSebanyak: String(student.nominal_pembayaran || ''),
+            tanggalPembayaran: defaultTanggal,
+            jatuhTempo: todayStr,
+        }));
+
+        const studentKey = student.id || student.nama;
+        if (allocatedForRef.current !== studentKey) {
+            allocatedForRef.current = studentKey;
+            allocateNextReceiptNumber(defaultUntuk).then((nextNo) => {
+                setForm(f => ({ ...f, noKwitansi: nextNo }));
+            });
         }
     }, [student]);
 
@@ -208,7 +241,7 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
                 <div className="px-6 py-4 bg-slate-50 border-b border-slate-100 grid grid-cols-2 md:grid-cols-3 gap-3">
                     <div>
                         <label className="text-[10px] font-bold text-slate-500 uppercase">No. Kwitansi</label>
-                        <input value={form.noKwitansi} onChange={e => setForm({ ...form, noKwitansi: e.target.value })} className="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-200" placeholder="001/KW/2026" />
+                        <input value={form.noKwitansi} onChange={e => setForm({ ...form, noKwitansi: e.target.value })} className="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-200" placeholder="DAF-497" />
                     </div>
                     <div>
                         <label className="text-[10px] font-bold text-slate-500 uppercase">Angkatan</label>
@@ -224,7 +257,22 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
                     </div>
                     <div>
                         <label className="text-[10px] font-bold text-slate-500 uppercase">Untuk Pembayaran</label>
-                        <input value={form.untukPembayaran} onChange={e => setForm({ ...form, untukPembayaran: e.target.value })} className="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-200" />
+                        <input
+                            value={form.untukPembayaran}
+                            onChange={e => {
+                                const val = e.target.value;
+                                const newPrefix = getReceiptPrefix(val);
+                                setForm(f => ({
+                                    ...f,
+                                    untukPembayaran: val,
+                                    noKwitansi: /^[A-Z]+-\d+$/.test(f.noKwitansi)
+                                        ? `${newPrefix}-${f.noKwitansi.split('-')[1]}`
+                                        : f.noKwitansi,
+                                }));
+                            }}
+                            className="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-200"
+                            placeholder="PENDAFTARAN"
+                        />
                     </div>
                     <div>
                         <label className="text-[10px] font-bold text-slate-500 uppercase">Jatuh Tempo</label>
