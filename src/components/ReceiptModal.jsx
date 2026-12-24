@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Printer, Download, Image } from 'lucide-react';
+import { X, Printer, Download, Image, MessageCircle, Loader2 } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { formatRibuan, parseRibuan } from '../lib/formatNumber';
+import { sendReceiptWhatsApp } from '../lib/whatsapp';
 
 // Fungsi konversi angka ke terbilang Bahasa Indonesia
 function angkaTerbilang(angka) {
@@ -48,6 +49,7 @@ function formatDateIndonesia(dateStr, formatUppercase = false) {
 
 export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssued }) {
     const printRef = useRef(null);
+    const [waStatus, setWaStatus] = useState({ loading: false, text: '', type: '' });
     const [form, setForm] = useState({
         noKwitansi: '',
         angkatan: '',
@@ -88,6 +90,24 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
     const terbilang = uangSebanyak > 0 ? angkaTerbilang(uangSebanyak) + ' Rupiah' : '';
     const programStudi = form.programStudi;
 
+    const triggerAutoWhatsApp = async () => {
+        setWaStatus({ loading: true, text: 'Mengirim informasi kwitansi ke WhatsApp siswa...', type: 'info' });
+        const res = await sendReceiptWhatsApp({ student, form, isFullyPaid, sisaBayar, picStaff });
+        if (res.success) {
+            setWaStatus({
+                loading: false,
+                text: `✅ Informasi kwitansi berhasil dikirim ke WhatsApp siswa (${student.telepon || res.target}) via Admin CRM.`,
+                type: 'success',
+            });
+        } else {
+            setWaStatus({
+                loading: false,
+                text: `⚠️ Info WA belum terkirim: ${res.error}`,
+                type: 'error',
+            });
+        }
+    };
+
     const handlePrint = () => {
         const content = printRef.current;
         if (!content) return;
@@ -114,6 +134,7 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
                 issuedDate: form.tanggalPembayaran || new Date().toISOString().split('T')[0],
             });
         }
+        triggerAutoWhatsApp();
     };
 
     const handleDownloadPNG = async () => {
@@ -137,6 +158,7 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
                 issuedDate: form.tanggalPembayaran || new Date().toISOString().split('T')[0],
             });
         }
+        triggerAutoWhatsApp();
     };
 
     return (
@@ -147,7 +169,17 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
                     <h2 className="text-lg font-black text-slate-900 flex items-center gap-2">
                         <Printer className="w-5 h-5 text-indigo-600" /> Preview Kwitansi
                     </h2>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                            type="button"
+                            onClick={triggerAutoWhatsApp}
+                            disabled={waStatus.loading}
+                            className="px-4 py-2 bg-teal-600 text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-teal-700 transition-all shadow-md disabled:opacity-60"
+                            title="Kirim informasi kwitansi ke WhatsApp siswa via Admin CRM"
+                        >
+                            {waStatus.loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
+                            Kirim WA Siswa
+                        </button>
                         <button onClick={handleDownloadPNG} className="px-5 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-emerald-700 transition-all shadow-md">
                             <Image className="w-4 h-4" /> Simpan PNG
                         </button>
@@ -159,6 +191,18 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
                         </button>
                     </div>
                 </div>
+
+                {waStatus.text && (
+                    <div className={`mx-6 mt-4 px-4 py-2.5 rounded-xl text-xs font-bold border ${
+                        waStatus.type === 'success'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : waStatus.type === 'error'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                    }`}>
+                        {waStatus.text}
+                    </div>
+                )}
 
                 {/* Form Input (tidak tercetak) */}
                 <div className="px-6 py-4 bg-slate-50 border-b border-slate-100 grid grid-cols-2 md:grid-cols-3 gap-3">
