@@ -1149,13 +1149,59 @@ export const useStore = create(
       }));
     }
 
-    // Sinkronkan keterangan ke Rekap Leads (PENDAFTARAN / PANGKAL 1 / PANGKAL LUNAS)
-    await get().syncMonevWithRecap({
-      nama: request.student_name,
-      telepon: request.phone,
-      asal_sekolah: request.school,
-      status_pembayaran: request.payment_type,
-    });
+    // Sinkronkan keterangan di Rekap Leads berdasarkan Keterangan Bayar pada Kwitansi & Assign
+    // terhadap Tim (staff_name) dan Nama Siswa (student_name)
+    const rawPayType = (request.payment_type || '').trim();
+    const upperPayType = rawPayType.toUpperCase();
+    let leadUpdates = null;
+    if (upperPayType.includes('PANGKAL FULL') || upperPayType.includes('PANGKAL LUNAS')) {
+      leadUpdates = { status: 'DONE', note: 'PANGKAL LUNAS' };
+    } else if (upperPayType.includes('DP') || upperPayType.includes('PANGKAL 1')) {
+      leadUpdates = { note: 'PANGKAL 1' };
+    } else if (upperPayType === 'BARU MENDAFTAR' || upperPayType === 'PENDAFTARAN') {
+      leadUpdates = { note: 'PENDAFTARAN' };
+    } else if (rawPayType) {
+      leadUpdates = { note: upperPayType };
+    }
+
+    if (leadUpdates && request.student_name) {
+      const { academicYear } = get();
+      const cleanStudentName = request.student_name.trim();
+      const cleanStaffName = (request.staff_name || '').trim();
+
+      let q = supabase
+        .from('leads_recap')
+        .select('id, phone, staff_name')
+        .ilike('student_name', cleanStudentName);
+      q = applyAcademicYearFilter(q, academicYear);
+      if (cleanStaffName) {
+        q = q.ilike('staff_name', cleanStaffName);
+      }
+
+      let { data: matchedLeads } = await q;
+
+      // Fallback jika beda PIC atau format nomor HP
+      if ((!matchedLeads || matchedLeads.length === 0) && request.phone) {
+        let qFallback = supabase
+          .from('leads_recap')
+          .select('id, phone')
+          .ilike('student_name', cleanStudentName);
+        qFallback = applyAcademicYearFilter(qFallback, academicYear);
+        const { data: candidates } = await qFallback;
+        const targetDigits = String(request.phone).replace(/[^0-9]/g, '').replace(/^62/, '0');
+        matchedLeads = (candidates || []).filter((c) => {
+          const cDigits = String(c.phone || '').replace(/[^0-9]/g, '').replace(/^62/, '0');
+          return cDigits && cDigits === targetDigits;
+        });
+      }
+
+      if (matchedLeads && matchedLeads.length > 0) {
+        for (const lead of matchedLeads) {
+          await get().updateLeadRecapStatus(lead.id, leadUpdates);
+        }
+      }
+      await get().fetchLeadsRecap();
+    }
 
     set((state) => ({
       receiptRequests: state.receiptRequests.map((r) =>
