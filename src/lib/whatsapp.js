@@ -69,7 +69,7 @@ export async function sendReceiptWhatsApp({ student, form, isFullyPaid, sisaBaya
   }
 }
 
-const MANAGER_FORWARD_PHONE = '6281342705520';
+const MANAGER_FORWARD_PHONE = '62811412805';
 
 export async function sendManagerForwardWhatsApp({ type, request, assignedBy }) {
   const nominalText = `Rp ${Math.round(Number(request?.nominal || 0)).toLocaleString('id-ID')}`;
