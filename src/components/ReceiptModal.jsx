@@ -75,6 +75,7 @@ const SIGNATURE_FILE_MAP = {
     'IRFANDI': '/Irfandi%20Nyondri.png',
     'DANDI': '/Irfandi%20Nyondri.png',
     'FINA': '/Fina.png',
+    'FITRI ALFANI': '/Fitri%20Alfani.png',
     'AYU': '/TTD%20Stempel%20Ayu.png',
     'SRI RAHAYU': '/SRIRAHAYUSIGN.png',
 };
