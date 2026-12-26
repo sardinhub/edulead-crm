@@ -76,6 +76,11 @@ const SIGNATURE_FILE_MAP = {
     'DANDI': '/Irfandi%20Nyondri.png',
     'FINA': '/Fina.png',
     'FITRI ALFANI': '/Fitri%20Alfani.png',
+    'BELLA SINTIA': '/Bella%20Sintia.png',
+    'DARWIN': '/Darwin.png',
+    'DARWIN1': '/Darwin.png',
+    'SHERA': '/Shera.png',
+    'NIRWA': '/Nirwa.png',
     'AYU': '/TTD%20Stempel%20Ayu.png',
     'SRI RAHAYU': '/SRIRAHAYUSIGN.png',
 };
