@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Printer, Download, Image, MessageCircle, Loader2 } from 'lucide-react';
+import { X, Printer, Download, Image, MessageCircle, Loader2, AlertTriangle } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { formatRibuan, parseRibuan } from '../lib/formatNumber';
 import { sendReceiptWhatsApp } from '../lib/whatsapp';
 import { allocateNextReceiptNumber, getReceiptPrefix } from '../lib/receiptNumber';
+import { useStore } from '../store/useStore';
 
 // Fungsi konversi angka ke terbilang Bahasa Indonesia
 function angkaTerbilang(angka) {
@@ -65,10 +66,33 @@ function getDefaultUntukPembayaran(statusPembayaran) {
     return raw;
 }
 
+const SIGNATURE_FILE_MAP = {
+    'SELVI': '/Selvi.png',
+    'SALMA': '/Salma.png',
+    'KASMIRA': '/Kasmira.png',
+    'IRA': '/Kasmira.png',
+    'IRFANDI NYONDRI': '/Irfandi%20Nyondri.png',
+    'IRFANDI': '/Irfandi%20Nyondri.png',
+    'DANDI': '/Irfandi%20Nyondri.png',
+    'FINA': '/Fina.png',
+    'AYU': '/TTD%20Stempel%20Ayu.png',
+    'SRI RAHAYU': '/SRIRAHAYUSIGN.png',
+};
+
+function getSignatureImage(name) {
+    const trimmed = String(name || '').trim();
+    if (!trimmed) return '';
+    const upper = trimmed.toUpperCase();
+    if (SIGNATURE_FILE_MAP[upper]) return SIGNATURE_FILE_MAP[upper];
+    return `/${encodeURIComponent(trimmed)}.png`;
+}
+
 export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssued }) {
+    const user = useStore((state) => state.user);
     const printRef = useRef(null);
     const allocatedForRef = useRef(null);
     const [waStatus, setWaStatus] = useState({ loading: false, text: '', type: '' });
+    const [signatureMissing, setSignatureMissing] = useState(false);
     const [form, setForm] = useState({
         noKwitansi: '',
         angkatan: '',
@@ -77,7 +101,7 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
         untukPembayaran: 'PENDAFTARAN',
         jatuhTempo: getLocalTodayDate(),
         metode: 'TRANSFER BANK',
-        penerima: 'SRI RAHAYU',
+        penerima: (user?.name || picStaff || 'SRI RAHAYU').toUpperCase(),
         programStudi: 'AVSEC',
         tanggalPembayaran: '',
     });
@@ -85,14 +109,18 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
     useEffect(() => {
         if (!student) {
             allocatedForRef.current = null;
+            setSignatureMissing(false);
             return;
         }
         const todayStr = getLocalTodayDate();
         const defaultTanggal = student.tanggal_daftar || student.created_at?.split('T')[0] || todayStr;
         const defaultUntuk = getDefaultUntukPembayaran(student.status_pembayaran);
+        const defaultPenerima = (user?.name || picStaff || 'SRI RAHAYU').toUpperCase();
 
+        setSignatureMissing(false);
         setForm(f => ({
             ...f,
+            penerima: defaultPenerima,
             untukPembayaran: defaultUntuk,
             uangSebanyak: String(student.nominal_pembayaran || ''),
             tanggalPembayaran: defaultTanggal,
@@ -122,6 +150,8 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
     const tglBayar = form.tanggalPembayaran;
     const terbilang = uangSebanyak > 0 ? angkaTerbilang(uangSebanyak) + ' Rupiah' : '';
     const programStudi = form.programStudi;
+    const loggedInPicName = user?.name || form.penerima || 'PIC';
+    const signatureSrc = getSignatureImage(form.penerima);
 
     const triggerAutoWhatsApp = async () => {
         setWaStatus({ loading: true, text: 'Mengirim informasi kwitansi ke WhatsApp siswa...', type: 'info' });
@@ -142,6 +172,7 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
     };
 
     const handlePrint = () => {
+        if (signatureMissing || !signatureSrc) return;
         const content = printRef.current;
         if (!content) return;
         const printWindow = window.open('', '_blank', 'width=560,height=790');
@@ -171,6 +202,7 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
     };
 
     const handleDownloadPNG = async () => {
+        if (signatureMissing || !signatureSrc) return;
         const content = printRef.current;
         if (!content) return;
         const canvas = await html2canvas(content, {
@@ -213,10 +245,18 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
                             {waStatus.loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageCircle className="w-4 h-4" />}
                             Kirim WA Siswa
                         </button>
-                        <button onClick={handleDownloadPNG} className="px-5 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-emerald-700 transition-all shadow-md">
+                        <button
+                            onClick={handleDownloadPNG}
+                            disabled={signatureMissing}
+                            className="px-5 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-emerald-700 transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
                             <Image className="w-4 h-4" /> Simpan PNG
                         </button>
-                        <button onClick={handlePrint} className="px-5 py-2 bg-indigo-600 text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-indigo-700 transition-all shadow-md">
+                        <button
+                            onClick={handlePrint}
+                            disabled={signatureMissing}
+                            className="px-5 py-2 bg-indigo-600 text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-indigo-700 transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
                             <Printer className="w-4 h-4" /> Cetak
                         </button>
                         <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-xl transition-all">
@@ -300,7 +340,14 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
                     </div>
                     <div>
                         <label className="text-[10px] font-bold text-slate-500 uppercase">Nama Penerima</label>
-                        <input value={form.penerima} onChange={e => setForm({ ...form, penerima: e.target.value })} className="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-200" />
+                        <input
+                            value={form.penerima}
+                            onChange={e => {
+                                setSignatureMissing(false);
+                                setForm({ ...form, penerima: e.target.value.toUpperCase() });
+                            }}
+                            className="w-full mt-1 px-3 py-1.5 border border-slate-200 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-200"
+                        />
                     </div>
                     <div className="flex flex-col justify-center">
                         <label className="text-[10px] font-bold text-slate-500 uppercase">Status Pembayaran</label>
@@ -433,7 +480,17 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
                                     <td style={{ border: '1px solid #ccc', verticalAlign: 'top', padding: '8px', textAlign: 'center' }}>
                                         <div style={{ fontWeight: 700, marginBottom: '4px' }}>Penerima,</div>
                                         <div style={{ height: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                            <img src="/TTD%20Stempel%20Ayu.png" alt="TTD & Stempel" style={{ maxHeight: '80px', maxWidth: '100%', width: 'auto', height: 'auto' }} />
+                                            {signatureSrc && !signatureMissing ? (
+                                                <img
+                                                    key={signatureSrc}
+                                                    src={signatureSrc}
+                                                    alt={`TTD & Stempel ${form.penerima}`}
+                                                    onError={() => setSignatureMissing(true)}
+                                                    style={{ maxHeight: '80px', maxWidth: '100%', width: 'auto', height: 'auto' }}
+                                                />
+                                            ) : (
+                                                <span style={{ fontSize: '10px', color: '#dc2626', fontWeight: 700 }}>Stempel tidak tersedia</span>
+                                            )}
                                         </div>
                                         <div style={{ fontWeight: 900, textDecoration: 'underline' }}>{form.penerima}</div>
                                     </td>
@@ -444,6 +501,30 @@ export default function ReceiptModal({ student, onClose, picStaff, onReceiptIssu
                     </div>
                 </div>
             </div>
+
+            {/* Pop-up Peringatan jika file stempel/TTD PIC tidak ditemukan di public/ */}
+            {signatureMissing && (
+                <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4" onClick={e => e.stopPropagation()}>
+                    <div className="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-6 text-center space-y-4 border border-red-100">
+                        <div className="w-14 h-14 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
+                            <AlertTriangle className="w-7 h-7" />
+                        </div>
+                        <div className="space-y-2">
+                            <h3 className="text-lg font-black text-slate-900">Stempel Tidak Ditemukan</h3>
+                            <p className="text-sm text-slate-600 font-medium leading-relaxed">
+                                PIC <span className="font-bold text-red-600">{loggedInPicName}</span> tidak dapat mencetak kwitansi, hubungi admin CRM
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold shadow-md shadow-red-200 transition-all"
+                        >
+                            Tutup
+                        </button>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
